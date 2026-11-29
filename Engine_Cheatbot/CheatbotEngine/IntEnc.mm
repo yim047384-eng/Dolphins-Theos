@@ -391,7 +391,7 @@ void DrawPlayerESP(UCanvas* Canvas) {
 
         if (isBot) totalBots++; else totalEnemies++;
 
-        FVector HeadBone = Player->GetBonePos("Head", {});
+        FVector HeadBone = GetBonePos((uintptr_t)Player, 6);
         bool IsVisible = localPlayerController->LineOfSightTo(
          localPlayerController->PlayerCameraManager, HeadBone, true);
 
