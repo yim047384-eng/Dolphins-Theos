@@ -331,27 +331,27 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
 FVector GetBonePos(uintptr_t player, int boneIndex) {
     uintptr_t mesh = safe_read<uintptr_t>(player + off::MESH);
     if (!IsValidPtr(mesh)) return {};
-    
+
     uintptr_t boneData  = safe_read<uintptr_t>(mesh + off::BONE_ARRAY_DATA);
     int32_t   boneCount = safe_read<int32_t>  (mesh + off::BONE_ARRAY_COUNT);
     if (!IsValidPtr(boneData) || boneIndex < 0 || boneIndex >= boneCount) return {};
 
-    // Component space bone position
-    FVector bonePos = safe_read<FVector>(boneData + boneIndex * 0x30 + 0x10);
+    FVector bonePos  = safe_read<FVector>(boneData + boneIndex * 0x30 + 0x10);
 
-    // Mesh world location add karna ZAROORI hai
-    uintptr_t rootComp = safe_read<uintptr_t>(mesh + off::PC_ROOTCOMPONENT);
-    FVector meshWorld  = {};
-    if (IsValidPtr(rootComp)) {
-        meshWorld = safe_read<FVector>(rootComp + off::SCENE_RELATIVELOCATION);
-    }
+    // player se rootComp — mesh se nahi
+    uintptr_t rootComp = safe_read<uintptr_t>(player + off::PC_ROOTCOMPONENT);
+    if (!IsValidPtr(rootComp)) return {};
+
+    FVector worldPos  = safe_read<FVector>(rootComp + off::SCENE_RELATIVELOCATION);
+    FVector meshLocal = safe_read<FVector>(mesh + 0x01E4);
 
     return {
-        bonePos.X + meshWorld.X,
-        bonePos.Y + meshWorld.Y,
-        bonePos.Z + meshWorld.Z
+        bonePos.X + worldPos.X + meshLocal.X,
+        bonePos.Y + worldPos.Y + meshLocal.Y,
+        bonePos.Z + worldPos.Z + meshLocal.Z
     };
 }
+
 
 
 
