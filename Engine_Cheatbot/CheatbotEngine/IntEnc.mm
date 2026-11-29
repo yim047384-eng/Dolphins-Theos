@@ -329,6 +329,15 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
 }
 
 
+FVector GetBonePos(uintptr_t player, int boneIndex) {
+    uintptr_t mesh = safe_read<uintptr_t>(player + off::MESH);
+    if (!IsValidPtr(mesh)) return {};
+    uintptr_t boneData  = safe_read<uintptr_t>(mesh + off::BONE_ARRAY_DATA);
+    int32_t   boneCount = safe_read<int32_t>  (mesh + off::BONE_ARRAY_COUNT);
+    if (!IsValidPtr(boneData) || boneIndex < 0 || boneIndex >= boneCount) return {};
+    return safe_read<FVector>(boneData + boneIndex * 0x30 + 0x10);
+}
+
 void DrawPlayerESP(UCanvas* Canvas) {
     if (!Canvas || !localPlayer || !localPlayerController) return;
 
@@ -383,8 +392,14 @@ if (!rootc) continue;
         int distanceX;
         if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
 
-        FVector HeadPos = Player->GetBonePos("Head", {});
-        FVector RootPos = Player->GetBonePos("Root", {});
+        // purana — yeh dono hatao:
+//FVector HeadPos = Player->GetBonePos("Head", {});
+//FVector RootPos = Player->GetBonePos("Root", {});
+
+// naya — yeh dalo:
+FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
+FVector RootPos = GetBonePos((uintptr_t)Player, 0);
+
         FVector2D HeadPosition, RootPosition; 
         if (!WorldToScreenBone(HeadPos, &HeadPosition) ||
             !WorldToScreenBone(RootPos, &RootPosition)) continue;
@@ -532,7 +547,7 @@ void* hookCheatbot(UGameViewportClient* ViewportClient, UCanvas* Canvas) {
     }
 
    
-static bool dumped = false;
+/*static bool dumped = false;
 if (!dumped && localPlayerController) {
     auto DumpActors = GetActors();
     for (auto& Actor : DumpActors) {
@@ -583,7 +598,7 @@ if (!dumped && localPlayerController) {
         break;
     }
 }
-
+*/
     
     DrawMSG(Canvas);
     DrawPlayerESP(Canvas);
