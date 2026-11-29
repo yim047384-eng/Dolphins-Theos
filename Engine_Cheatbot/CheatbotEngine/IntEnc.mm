@@ -336,20 +336,25 @@ FVector GetBonePos(uintptr_t player, int boneIndex) {
     int32_t   boneCount = safe_read<int32_t>  (mesh + off::BONE_ARRAY_COUNT);
     if (!IsValidPtr(boneData) || boneIndex < 0 || boneIndex >= boneCount) return {};
 
-    FVector bonePos  = safe_read<FVector>(boneData + boneIndex * 0x30 + 0x10);
+    FVector bonePos = safe_read<FVector>(boneData + boneIndex * 0x30 + 0x10);
 
-    // player se rootComp — mesh se nahi
+    // invalid bone check — andar hi
+    if (bonePos.X == 0.f && bonePos.Y == 0.f && bonePos.Z == 0.f) return {};
+
     uintptr_t rootComp = safe_read<uintptr_t>(player + off::PC_ROOTCOMPONENT);
     if (!IsValidPtr(rootComp)) return {};
+    FVector worldPos = safe_read<FVector>(rootComp + off::SCENE_RELATIVELOCATION);
 
-    FVector worldPos  = safe_read<FVector>(rootComp + off::SCENE_RELATIVELOCATION);
-    FVector meshLocal = safe_read<FVector>(mesh + 0x01E4);
-
-    return {
-        bonePos.X + worldPos.X + meshLocal.X,
-        bonePos.Y + worldPos.Y + meshLocal.Y,
-        bonePos.Z + worldPos.Z + meshLocal.Z
+    FVector result = {
+        bonePos.X + worldPos.X,
+        bonePos.Y + worldPos.Y,
+        bonePos.Z + worldPos.Z
     };
+
+    // final result check — andar hi
+    if (result.X == 0.f && result.Y == 0.f && result.Z == 0.f) return {};
+
+    return result;
 }
 
 
