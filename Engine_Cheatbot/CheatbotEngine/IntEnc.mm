@@ -328,15 +328,32 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }
 
-
 FVector GetBonePos(uintptr_t player, int boneIndex) {
     uintptr_t mesh = safe_read<uintptr_t>(player + off::MESH);
     if (!IsValidPtr(mesh)) return {};
+    
     uintptr_t boneData  = safe_read<uintptr_t>(mesh + off::BONE_ARRAY_DATA);
     int32_t   boneCount = safe_read<int32_t>  (mesh + off::BONE_ARRAY_COUNT);
     if (!IsValidPtr(boneData) || boneIndex < 0 || boneIndex >= boneCount) return {};
-    return safe_read<FVector>(boneData + boneIndex * 0x30 + 0x10);
+
+    // Component space bone position
+    FVector bonePos = safe_read<FVector>(boneData + boneIndex * 0x30 + 0x10);
+
+    // Mesh world location add karna ZAROORI hai
+    uintptr_t rootComp = safe_read<uintptr_t>(mesh + off::PC_ROOTCOMPONENT);
+    FVector meshWorld  = {};
+    if (IsValidPtr(rootComp)) {
+        meshWorld = safe_read<FVector>(rootComp + off::SCENE_RELATIVELOCATION);
+    }
+
+    return {
+        bonePos.X + meshWorld.X,
+        bonePos.Y + meshWorld.Y,
+        bonePos.Z + meshWorld.Z
+    };
 }
+
+
 
 void DrawPlayerESP(UCanvas* Canvas) {
     if (!Canvas || !localPlayer || !localPlayerController) return;
