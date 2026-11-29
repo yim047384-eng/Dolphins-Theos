@@ -429,7 +429,7 @@ void DrawMSG(UCanvas* Canvas) {
     g_screenHeight = Canvas->SizeY;
 
     // Clean watermark
-    DrawTextSafe(Canvas, FString(" @1hack"), 
+    DrawTextSafe(Canvas, FString(" @1hac134"), 
                  FVector2D(g_screenWidth - 110.f, g_screenHeight - 45.f), 
                  FLinearColor(1.0f, 0.15f, 0.15f, 0.9f), 16);
 }
@@ -531,44 +531,58 @@ void* hookCheatbot(UGameViewportClient* ViewportClient, UCanvas* Canvas) {
         }
     }
 
-    // ← YAHAN SE SHURU
-    static bool dumped = false;
-    if (!dumped && localPlayerController) {
-        auto DumpActors = GetActors();
-        for (auto& Actor : DumpActors) {
-            if (!Actor || !IsValidPtr((uintptr_t)Actor)) continue;
-            if (!Actor->IsA(ASTExtraPlayerCharacter::StaticClass())) continue;
-            auto P = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
+   
+static bool dumped = false;
+if (!dumped && localPlayerController) {
+    auto DumpActors = GetActors();
+    for (auto& Actor : DumpActors) {
+        if (!Actor || !IsValidPtr((uintptr_t)Actor)) continue;
+        if (!Actor->IsA(ASTExtraPlayerCharacter::StaticClass())) continue;
+        auto P = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
 
-            uint32_t pKey = safe_read<uint32_t>((uintptr_t)P + off::CHAR_PLAYERKEY);
-            uint32_t cKey = safe_read<uint32_t>((uintptr_t)localPlayerController + off::CTRL_PLAYERKEY);
-            if (pKey == cKey) continue; // khud skip
+        uint32_t pKey = safe_read<uint32_t>((uintptr_t)P + off::CHAR_PLAYERKEY);
+        uint32_t cKey = safe_read<uint32_t>((uintptr_t)localPlayerController + off::CTRL_PLAYERKEY);
+        if (pKey == cKey) continue; // khud skip
 
-            uintptr_t mesh     = safe_read<uintptr_t>((uintptr_t)P + off::MESH);
-            if (!IsValidPtr(mesh)) continue;
-            uintptr_t boneData = safe_read<uintptr_t>(mesh + off::BONE_ARRAY_DATA);
-            int32_t boneCount  = safe_read<int32_t>  (mesh + off::BONE_ARRAY_COUNT);
-            if (!IsValidPtr(boneData) || boneCount <= 0 || boneCount > 500) continue;
+        // Mesh SDK se lo
+        auto Mesh = P->Mesh;
+        if (!Mesh) continue;
 
-            NSString* docPath = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/bones.txt"];
-            FILE* f = fopen([docPath UTF8String], "w");
-            if (f) {
-                fprintf(f, "Total bones: %d\n\n", boneCount);
-                for (int i = 0; i < boneCount; i++) {
-                    FVector b = safe_read<FVector>(boneData + i * 0x30 + 0x10);
-                    if (b.X == 0.f && b.Y == 0.f && b.Z == 0.f) continue;
-                    fprintf(f, "[%3d] X=%8.1f Y=%8.1f Z=%8.1f\n", i, b.X, b.Y, b.Z);
-                }
-                fclose(f);
-                dumped = true;
-                printf("[dump] bones.txt saved!\n");
-            } else {
-                printf("[dump] fopen failed: %s\n", strerror(errno));
+        const char* boneNames[] = {
+            "Root", "Pelvis",
+            "Spine_01", "Spine_02", "Spine_03",
+            "Neck_01", "Head",
+            "Clavicle_L", "Clavicle_R",
+            "UpperArm_L", "UpperArm_R",
+            "LowerArm_L", "LowerArm_R",
+            "Hand_L", "Hand_R",
+            "Thigh_L", "Thigh_R",
+            "Calf_L", "Calf_R",
+            "Foot_L", "Foot_R"
+        };
+
+        NSString* docPath = [NSHomeDirectory() stringByAppendingPathComponent:@"Documents/bones.txt"];
+        FILE* f = fopen([docPath UTF8String], "w");
+        if (!f) f = fopen("/tmp/bones.txt", "w");
+
+        if (f) {
+            fprintf(f, "=== BONE INDEX DUMP ===\n\n");
+            for (int i = 0; i < 21; i++) {
+                FName boneFName(boneNames[i]); // FName construct
+                int idx = Mesh->GetBoneIndex(boneFName);
+                FVector pos = P->GetBonePos(boneNames[i], {});
+                fprintf(f, "[idx=%3d] %-20s X=%8.1f Y=%8.1f Z=%8.1f\n",
+                        idx, boneNames[i], pos.X, pos.Y, pos.Z);
             }
-            break;
+            fclose(f);
+            dumped = true;
+            printf("[dump] SAVED\n");
+        } else {
+            printf("[dump] fopen failed errno=%d\n", errno);
         }
+        break;
     }
-    // ← YAHAN KHATAM
+}
 
     
     DrawMSG(Canvas);
