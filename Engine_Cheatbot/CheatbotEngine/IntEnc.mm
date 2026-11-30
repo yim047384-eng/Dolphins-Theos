@@ -329,33 +329,29 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
 }
 
 FVector GetBonePos(uintptr_t player, int boneIndex) {
+    if (!IsValidPtr(player)) return {};
+    
     uintptr_t mesh = safe_read<uintptr_t>(player + off::MESH);
     if (!IsValidPtr(mesh)) return {};
 
-    uintptr_t boneData  = safe_read<uintptr_t>(mesh + off::BONE_ARRAY_DATA);
+    uintptr_t boneArray = safe_read<uintptr_t>(mesh + off::BONE_ARRAY_DATA);
     int32_t   boneCount = safe_read<int32_t>  (mesh + off::BONE_ARRAY_COUNT);
-    if (!IsValidPtr(boneData) || boneIndex < 0 || boneIndex >= boneCount) return {};
 
-    FVector bonePos = safe_read<FVector>(boneData + boneIndex * 0x30 + 0x10);
+    if (!IsValidPtr(boneArray) || boneIndex < 0 || boneIndex >= boneCount || boneCount > 500)
+        return {};
 
-    // invalid bone check — andar hi
-    if (bonePos.X == 0.f && bonePos.Y == 0.f && bonePos.Z == 0.f) return {};
+    FVector bone = safe_read<FVector>(boneArray + boneIndex * 0x30 + 0x10);
+
+    if (fabsf(bone.X) < 1.f && fabsf(bone.Y) < 1.f) return {};
 
     uintptr_t rootComp = safe_read<uintptr_t>(player + off::PC_ROOTCOMPONENT);
     if (!IsValidPtr(rootComp)) return {};
-    FVector worldPos = safe_read<FVector>(rootComp + off::SCENE_RELATIVELOCATION);
 
-    FVector result = {
-        bonePos.X + worldPos.X,
-        bonePos.Y + worldPos.Y,
-        bonePos.Z + worldPos.Z
-    };
+    FVector world = safe_read<FVector>(rootComp + off::SCENE_RELATIVELOCATION);
 
-    // final result check — andar hi
-    if (result.X == 0.f && result.Y == 0.f && result.Z == 0.f) return {};
-
-    return result;
+    return { bone.X + world.X, bone.Y + world.Y, bone.Z + world.Z };
 }
+
 
 
 
