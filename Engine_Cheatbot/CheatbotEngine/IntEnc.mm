@@ -328,39 +328,6 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }
 
-FVector GetBonePos(uintptr_t player, int boneIndex) {
-    if (!IsValidPtr(player)) return {};
-
-    uintptr_t mesh = safe_read<uintptr_t>(player + off::MESH);
-    if (!IsValidPtr(mesh)) return {};
-
-    uintptr_t boneArray = safe_read<uintptr_t>(mesh + off::BONE_ARRAY_DATA);
-    int32_t   boneCount = safe_read<int32_t>  (mesh + off::BONE_ARRAY_COUNT);
-    if (!IsValidPtr(boneArray) || boneIndex < 0 || boneIndex >= boneCount || boneCount > 500)
-        return {};
-
-    FVector bone = safe_read<FVector>(boneArray + boneIndex * 0x30 + 0x10);
-    if (fabsf(bone.X) < 1.f && fabsf(bone.Y) < 1.f) return {};
-
-    auto meshComp = reinterpret_cast<USceneComponent*>(mesh);
-    FTransform c2w = meshComp->K2_GetComponentToWorld();
-
-    float* r = (float*)&c2w;
-    float* t = (float*)&c2w + 4;
-
-    float x2=r[0]+r[0], y2=r[1]+r[1], z2=r[2]+r[2];
-    float xx2=r[0]*x2, yy2=r[1]*y2, zz2=r[2]*z2;
-    float xy2=r[0]*y2, xz2=r[0]*z2, yz2=r[1]*z2;
-    float wx2=r[3]*x2, wy2=r[3]*y2, wz2=r[3]*z2;
-
-    FVector out;
-    out.X = t[0] + bone.X*(1.f-(yy2+zz2)) + bone.Y*(xy2-wz2)  + bone.Z*(xz2+wy2);
-    out.Y = t[1] + bone.X*(xy2+wz2)        + bone.Y*(1.f-(xx2+zz2)) + bone.Z*(yz2-wx2);
-    out.Z = t[2] + bone.X*(xz2-wy2)        + bone.Y*(yz2+wx2)  + bone.Z*(1.f-(xx2+yy2));
-
-    return out;
-}
-
 
 
 
@@ -396,14 +363,14 @@ void DrawPlayerESP(UCanvas* Canvas) {
 
         if (pKey == lKey || pTeam == lTeam || dead || hidden) continue;
 
-        FVector hisLoc = safe_read<FVector>((uintptr_t)hisRoot + off::SCENE_RELATIVELOCATION);
+        FVector hisLoc = safe_read<FVector>((uintptr_t)hisRoot + off::SCENE_WORLDLOCATION);
         float dx = hisLoc.X - myLoc.X, dy = hisLoc.Y - myLoc.Y, dz = hisLoc.Z - myLoc.Z;
         float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
         if (Distance > 500.f) continue;
 
         if (isBot) totalBots++; else totalEnemies++;
 
-        FVector HeadBone = GetBonePos((uintptr_t)Player, 6);
+        FVector HeadBone = Player->GetBonePos("Head", {});
         bool IsVisible = localPlayerController->LineOfSightTo(
          localPlayerController->PlayerCameraManager, HeadBone, true);
 
@@ -413,21 +380,20 @@ void DrawPlayerESP(UCanvas* Canvas) {
         else if (!isBot && !IsVisible) Color = FLinearColor(1,0,0,1);
         else                           Color = FLinearColor(1,1,1,1);
 
-auto rootc = safe_read<USceneComponent*>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
-if (!rootc) continue;
+       auto rootc = safe_read<USceneComponent*>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
+       if (!rootc) continue;
 
-        FVector PlayerPos = rootc->K2_GetComponentLocation();  // SDK, confirmed
+        FVector PlayerPos = safe_read<FVector>((uintptr_t)rootc + off::SCENE_WORLDLOCATION);  // SDK, confirmed
         FVector Screen;
         int distanceX;
         if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
 
-        // purana — yeh dono hatao:
-//FVector HeadPos = Player->GetBonePos("Head", {});
-//FVector RootPos = Player->GetBonePos("Root", {});
+        FVector HeadPos = Player->GetBonePos("Head", {});
+        FVector RootPos = Player->GetBonePos("Root", {});
 
 // naya — yeh dalo:
-FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
-FVector RootPos = GetBonePos((uintptr_t)Player, 0);
+//FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
+//FVector RootPos = GetBonePos((uintptr_t)Player, 0);
 
         FVector2D HeadPosition, RootPosition; 
         if (!WorldToScreenBone(HeadPos, &HeadPosition) ||
@@ -459,7 +425,7 @@ FVector RootPos = GetBonePos((uintptr_t)Player, 0);
     else if (health <= 0) {
         DrawFilledRectangle(Canvas, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * KnockHealth / MaxHP, FLinearColor(1,0,0,1));
     }
-}
+        }
         }
     }
 
