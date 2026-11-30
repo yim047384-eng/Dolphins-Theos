@@ -328,29 +328,28 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }
 
+// STEP 1 — pehle yeh test karo:
 FVector GetBonePos(uintptr_t player, int boneIndex) {
     if (!IsValidPtr(player)) return {};
-    
+
     uintptr_t mesh = safe_read<uintptr_t>(player + off::MESH);
     if (!IsValidPtr(mesh)) return {};
 
     uintptr_t boneArray = safe_read<uintptr_t>(mesh + off::BONE_ARRAY_DATA);
     int32_t   boneCount = safe_read<int32_t>  (mesh + off::BONE_ARRAY_COUNT);
-
     if (!IsValidPtr(boneArray) || boneIndex < 0 || boneIndex >= boneCount || boneCount > 500)
         return {};
 
     FVector bone = safe_read<FVector>(boneArray + boneIndex * 0x30 + 0x10);
-
     if (fabsf(bone.X) < 1.f && fabsf(bone.Y) < 1.f) return {};
 
-    uintptr_t rootComp = safe_read<uintptr_t>(player + off::PC_ROOTCOMPONENT);
-    if (!IsValidPtr(rootComp)) return {};
+    // SDK call — test ke liye
+    auto meshComp = reinterpret_cast<USceneComponent*>(mesh);
+    FVector meshWorld = meshComp->K2_GetComponentLocation();
 
-    FVector world = safe_read<FVector>(rootComp + off::SCENE_RELATIVELOCATION);
-
-    return { bone.X + world.X, bone.Y + world.Y, bone.Z + world.Z };
+    return { bone.X + meshWorld.X, bone.Y + meshWorld.Y, bone.Z + meshWorld.Z };
 }
+
 
 
 
