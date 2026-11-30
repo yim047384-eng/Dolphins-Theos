@@ -618,6 +618,7 @@ void *botcheatxd() {
                 auto View = (UGameViewportClient *)obj;
                 auto vTable = (void**)(View->VTable);
                 if (vTable && vTable[134] != (void*)hookCheatbot) {
+                    UScriptHelperClient::MessageBoxExt(L"Kidss", L"Fuck");
                     oriCheatbot = decltype(oriCheatbot)(vTable[134]);
                     vTable[134] = (void*)hookCheatbot;
                     hooked = true;
