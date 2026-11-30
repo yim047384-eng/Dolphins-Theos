@@ -363,7 +363,7 @@ void DrawPlayerESP(UCanvas* Canvas) {
 
         if (pKey == lKey || pTeam == lTeam || dead || hidden) continue;
 
-        FVector hisLoc = safe_read<FVector>((uintptr_t)hisRoot + off::SCENE_WORLDLOCATION);
+        FVector hisLoc = hisRoot->K2_GetComponentLocation();//safe_read<FVector>((uintptr_t)hisRoot + off::SCENE_WORLDLOCATION);
         float dx = hisLoc.X - myLoc.X, dy = hisLoc.Y - myLoc.Y, dz = hisLoc.Z - myLoc.Z;
         float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
         if (Distance > 500.f) continue;
@@ -383,7 +383,7 @@ void DrawPlayerESP(UCanvas* Canvas) {
        auto rootc = safe_read<USceneComponent*>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
        if (!rootc) continue;
 
-        FVector PlayerPos = safe_read<FVector>((uintptr_t)rootc + off::SCENE_WORLDLOCATION);  // SDK, confirmed
+        FVector PlayerPos = rootc->K2_GetComponentLocation();//safe_read<FVector>((uintptr_t)rootc + off::SCENE_WORLDLOCATION);  // SDK, confirmed
         FVector Screen;
         int distanceX;
         if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
