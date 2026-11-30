@@ -328,7 +328,6 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }
 
-// STEP 1 — pehle yeh test karo:
 FVector GetBonePos(uintptr_t player, int boneIndex) {
     if (!IsValidPtr(player)) return {};
 
@@ -343,12 +342,25 @@ FVector GetBonePos(uintptr_t player, int boneIndex) {
     FVector bone = safe_read<FVector>(boneArray + boneIndex * 0x30 + 0x10);
     if (fabsf(bone.X) < 1.f && fabsf(bone.Y) < 1.f) return {};
 
-    // SDK call — test ke liye
     auto meshComp = reinterpret_cast<USceneComponent*>(mesh);
-    FVector meshWorld = meshComp->K2_GetComponentLocation();
+    FTransform c2w = meshComp->K2_GetComponentToWorld();
 
-    return { bone.X + meshWorld.X, bone.Y + meshWorld.Y, bone.Z + meshWorld.Z };
+    float* r = (float*)&c2w;
+    float* t = (float*)&c2w + 4;
+
+    float x2=r[0]+r[0], y2=r[1]+r[1], z2=r[2]+r[2];
+    float xx2=r[0]*x2, yy2=r[1]*y2, zz2=r[2]*z2;
+    float xy2=r[0]*y2, xz2=r[0]*z2, yz2=r[1]*z2;
+    float wx2=r[3]*x2, wy2=r[3]*y2, wz2=r[3]*z2;
+
+    FVector out;
+    out.X = t[0] + bone.X*(1.f-(yy2+zz2)) + bone.Y*(xy2-wz2)  + bone.Z*(xz2+wy2);
+    out.Y = t[1] + bone.X*(xy2+wz2)        + bone.Y*(1.f-(xx2+zz2)) + bone.Z*(yz2-wx2);
+    out.Z = t[2] + bone.X*(xz2-wy2)        + bone.Y*(yz2+wx2)  + bone.Z*(1.f-(xx2+yy2));
+
+    return out;
 }
+
 
 
 
