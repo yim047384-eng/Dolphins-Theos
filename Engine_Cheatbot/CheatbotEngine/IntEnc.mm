@@ -215,8 +215,30 @@ struct FName {
 } // namespace nosdk
 
 
-namespace {
-    TNameEntryArray* FName::GNames = nullptr;
+nosdk::TNameEntryArray* nosdk::FName::GNames = nullptr;
+
+namespace nosdk {
+    FName::FName(const char* nameToFind) : ComparisonIndex(0), Number(0) {
+        if (!nameToFind || !GNames) return;
+        static std::unordered_set<int> cache;
+        for (auto i : cache) {
+            FNameEntry* e = GNames->GetByIndex(i);
+            if (e && !e->IsWide() && !std::strcmp(e->GetAnsiName(), nameToFind)) {
+                ComparisonIndex = i;
+                return;
+            }
+        }
+        int32_t count = GNames->Num();
+        for (int32_t i = 1; i < count; ++i) {
+            FNameEntry* e = GNames->GetByIndex(i);
+            if (!e || e->IsWide()) continue;
+            if (!std::strcmp(e->GetAnsiName(), nameToFind)) {
+                cache.insert(i);
+                ComparisonIndex = i;
+                return;
+            }
+        }
+    }
 }
 nosdk::TNameEntryArray *GetGNames() {
     uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
