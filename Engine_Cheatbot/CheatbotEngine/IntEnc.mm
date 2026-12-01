@@ -221,21 +221,32 @@ namespace nosdk {
         }
     }
 }
+
+
+
+// purana GetGNames — hata de, yeh SDK function call karta hai, crash
+// nosdk::TNameEntryArray *GetGNames() {
+//     uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
+//     if (!IsValidPtr(fnAddr)) return nullptr;
+//     using FnType = nosdk::TNameEntryArray *(*)();
+//     auto fn = reinterpret_cast<FnType>(fnAddr);
+//     nosdk::TNameEntryArray* arr = fn();
+//     if (!arr) return nullptr;
+//     if (arr->Num() <= 0) return nullptr;
+//     return arr;
+// }
+
+// naya — pure external, function call zero
 nosdk::TNameEntryArray *GetGNames() {
-    uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
-    if (!IsValidPtr(fnAddr))
-        return nullptr;
-
-    using FnType = nosdk::TNameEntryArray *(*)();
-    auto fn = reinterpret_cast<FnType>(fnAddr);
-    nosdk::TNameEntryArray* arr = fn();
-
+    uintptr_t slide = GetShadowTrackerSlide();
+    if (!slide) return nullptr;
+    uintptr_t globalAddr = slide + 0x109BDB980ULL;
+    if (!IsValidPtr(globalAddr)) return nullptr;
+    nosdk::TNameEntryArray* arr = *(nosdk::TNameEntryArray**)globalAddr;
     if (!arr) return nullptr;
     if (arr->Num() <= 0) return nullptr;
-
     return arr;
 }
-
 // ==============================================================================
 // 1. RAW STRUCTS (Memory Layout)
 // ==============================================================================
