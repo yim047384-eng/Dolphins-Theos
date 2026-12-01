@@ -1,6 +1,3 @@
--- made by Noob --
->> locked. shipping.
-// Hacks.mm — SDK-free GNames, ESP on SDK (GNames pure nosdk)
 
 #import "JHCJDrawView.h"
 #import <CoreText/CoreText.h>
@@ -34,7 +31,7 @@
 #import <AVFoundation/AVFoundation.h>
 #include <fstream>
 
-#include "nosdk_names.h"
+
 
 using namespace std;
 using namespace SDK;
@@ -106,6 +103,112 @@ uintptr_t CHEATBOTOWNER() {
     return GetShadowTrackerAddr(0x109E108E8ULL);
 }
 
+#include <unordered_set>
+
+namespace nosdk {
+
+class FNameEntry {
+public:
+    static constexpr int32_t NAME_WIDE_MASK   = 0x1;
+    static constexpr int32_t NAME_INDEX_SHIFT = 1;
+
+    int32_t Index;
+#if defined(__LP64__)
+    char pad[0x8];
+#else
+    char pad[0x4];
+#endif
+    union {
+        char    AnsiName[1024];
+        wchar_t WideName[1024];
+    };
+
+    inline int32_t GetIndex() const { return Index >> NAME_INDEX_SHIFT; }
+    inline bool IsWide() const { return Index & NAME_WIDE_MASK; }
+    inline const char* GetAnsiName() const { return AnsiName; }
+    inline const wchar_t* GetWideName() const { return WideName; }
+};
+
+template <typename ElementType, int32_t MaxTotalElements, int32_t ElementsPerChunk>
+class TStaticIndirectArrayThreadSafeRead {
+public:
+    inline int32_t Num() const {
+        if (NumElements <= 0 || NumElements > MaxTotalElements) return 0;
+        return NumElements;
+    }
+    inline bool IsValidIndex(int32_t index) const {
+        return index > 0 && index < Num();
+    }
+    inline ElementType* GetByIndex(int32_t index) const {
+        if (!IsValidIndex(index)) return nullptr;
+        int32_t chunkIdx = index / ElementsPerChunk;
+        int32_t within   = index % ElementsPerChunk;
+        if (chunkIdx < 0 || chunkIdx >= ChunkTableSize) return nullptr;
+        ElementType** chunk = Chunks[chunkIdx];
+        if (!chunk) return nullptr;
+        return chunk[within];
+    }
+private:
+    enum {
+        ChunkTableSize = (MaxTotalElements + ElementsPerChunk - 1) / ElementsPerChunk
+    };
+    ElementType** Chunks[ChunkTableSize];
+    int32_t NumElements;
+    int32_t NumChunks;
+};
+
+using TNameEntryArray =
+    TStaticIndirectArrayThreadSafeRead<FNameEntry, 2 * 1024 * 1024, 16384>;
+
+struct FName {
+    union {
+        struct {
+            int32_t ComparisonIndex;
+            int32_t Number;
+        };
+    };
+
+    inline FName() : ComparisonIndex(0), Number(0) {}
+    inline FName(int32_t i) : ComparisonIndex(i), Number(0) {}
+
+    FName(const char* nameToFind) : ComparisonIndex(0), Number(0) {
+        if (!nameToFind || !GNames) return;
+        static std::unordered_set<int> cache;
+        for (auto i : cache) {
+            FNameEntry* e = GNames->GetByIndex(i);
+            if (e && !e->IsWide() && !std::strcmp(e->GetAnsiName(), nameToFind)) {
+                ComparisonIndex = i;
+                return;
+            }
+        }
+        int32_t count = GNames->Num();
+        for (int32_t i = 1; i < count; ++i) {
+            FNameEntry* e = GNames->GetByIndex(i);
+            if (!e || e->IsWide()) continue;
+            if (!std::strcmp(e->GetAnsiName(), nameToFind)) {
+                cache.insert(i);
+                ComparisonIndex = i;
+                return;
+            }
+        }
+    }
+
+    static TNameEntryArray* GNames;
+
+    inline const char* GetName() const {
+        if (!GNames) return "<no-gnames>";
+        FNameEntry* e = GNames->GetByIndex(ComparisonIndex);
+        if (!e) return "<null>";
+        if (e->IsWide()) return "<wide>";
+        return e->GetAnsiName();
+    }
+
+    inline bool operator==(const FName& other) const {
+        return ComparisonIndex == other.ComparisonIndex;
+    }
+};
+
+} // namespace nosdk
 // GNames — pure nosdk, no SDK:: touch
 nosdk::TNameEntryArray *GetGNames() {
     uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
