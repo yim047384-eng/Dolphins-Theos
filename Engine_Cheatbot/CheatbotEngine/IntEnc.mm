@@ -106,6 +106,7 @@ uintptr_t CHEATBOTOWNER() {
     return GetShadowTrackerAddr(0x109E108E8ULL);
 }
 
+/*
 TNameEntryArray *GetGNames() {
     uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
     if (!IsValidPtr(fnAddr))
@@ -115,8 +116,67 @@ TNameEntryArray *GetGNames() {
     auto fn = reinterpret_cast<FnType>(fnAddr);
     return fn();
 }
+*/
 
-    
+    // ==========================================
+// ========== GNAMES PURE (No SDK) ==========
+// ==========================================
+
+namespace Offsets {
+    constexpr uintptr_t GNamesFunc = 0x10491486CULL;   // tested
+}
+
+struct NameEntry {
+    int32_t Index;
+    char    pad[0x8];
+    union {
+        char    AnsiName[1024];
+        wchar_t WideName[1024];
+    };
+
+    inline int32_t GetIndex() const { return Index >> 1; }
+    inline bool IsWide() const { return Index & 1; }
+    inline const char* GetAnsiName() const { return AnsiName; }
+};
+
+struct NameArray {
+    NameEntry** Chunks[128];
+    int32_t     NumElements;
+    int32_t     NumChunks;
+
+    inline int32_t Num() const { return NumElements; }
+
+    inline bool IsValidIndex(int32_t index) const {
+        return index >= 0 && index < NumElements;
+    }
+
+    inline NameEntry* GetEntry(int32_t index) const {
+        if (!IsValidIndex(index)) return nullptr;
+        int32_t chunk = index / 16384;
+        int32_t within = index % 16384;
+        if (!Chunks[chunk]) return nullptr;
+        return Chunks[chunk][within];
+    }
+};
+
+NameArray* g_NamePool = nullptr;
+
+NameArray* FetchNamePool() {
+    uintptr_t addr = GetShadowTrackerAddr(Offsets::GNamesFunc);
+    if (!IsValidPtr(addr)) return nullptr;
+
+    using Fn = NameArray*(*)();
+    auto fn = reinterpret_cast<Fn>(addr);
+    return fn ? fn() : nullptr;
+}
+
+void InitNamePool() {
+    g_NamePool = FetchNamePool();
+    while (!g_NamePool) {
+        g_NamePool = FetchNamePool();
+        sleep(1);
+    }
+}
 
 
 // ==============================================================================
@@ -743,8 +803,9 @@ void *botcheatxd() {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10* NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if(Cheatbotlp) { botcheatxd(); }
     });
-   FName::GNames = GetGNames();
-   while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
+    InitNamePool();
+  // FName::GNames = GetGNames();
+  // while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
    UObject::GUObjectArray = (FUObjectArray *) (CHEATBOTOWNER());
 }
 
