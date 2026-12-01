@@ -103,6 +103,10 @@ uintptr_t CHEATBOTOWNER() {
     return GetShadowTrackerAddr(0x109E108E8ULL);
 }
 
+
+#include <cstdint>
+#include <cstring>
+#include <string>
 #include <unordered_set>
 
 namespace nosdk {
@@ -209,7 +213,11 @@ struct FName {
 };
 
 } // namespace nosdk
-// GNames — pure nosdk, no SDK:: touch
+
+
+namespace {
+    TNameEntryArray* FName::GNames = nullptr;
+}
 nosdk::TNameEntryArray *GetGNames() {
     uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
     if (!IsValidPtr(fnAddr))
