@@ -118,70 +118,172 @@ TNameEntryArray *GetGNames() {
 }
 */
 
-    // ==========================================
-// ========== GNAMES PURE (No SDK) ==========
-// ==========================================
+nosdk::TNameEntryArray *GetGNames() {
+    uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
+    if (!IsValidPtr(fnAddr))
+        return nullptr;
 
-namespace Offsets {
-    constexpr uintptr_t GNamesFunc = 0x10491486CULL;   // tested
+    using FnType = nosdk::TNameEntryArray *(*)();
+    auto fn = reinterpret_cast<FnType>(fnAddr);
+    nosdk::TNameEntryArray* arr = fn();
+
+    // validate before storing — crash se pehle pakdo
+    if (!arr) return nullptr;
+    if (arr->Num() <= 0) return nullptr;
+
+    return arr;
 }
 
-struct NameEntry {
+#include <unordered_set>
+
+namespace nosdk {
+
+class FNameEntry {
+public:
+    static constexpr int32_t NAME_WIDE_MASK   = 0x1;
+    static constexpr int32_t NAME_INDEX_SHIFT = 1;
+
     int32_t Index;
-    char    pad[0x8];
+#if defined(__LP64__)
+    char pad[0x8];
+#else
+    char pad[0x4];
+#endif
     union {
         char    AnsiName[1024];
         wchar_t WideName[1024];
     };
 
-    inline int32_t GetIndex() const { return Index >> 1; }
-    inline bool IsWide() const { return Index & 1; }
+    inline int32_t GetIndex() const { return Index >> NAME_INDEX_SHIFT; }
+    inline bool IsWide() const { return Index & NAME_WIDE_MASK; }
     inline const char* GetAnsiName() const { return AnsiName; }
+    inline const wchar_t* GetWideName() const { return WideName; }
 };
 
-struct NameArray {
-    NameEntry** Chunks[128];
-    int32_t     NumElements;
-    int32_t     NumChunks;
-
-    inline int32_t Num() const { return NumElements; }
+template <typename ElementType, int32_t MaxTotalElements, int32_t ElementsPerChunk>
+class TStaticIndirectArrayThreadSafeRead {
+public:
+    inline int32_t Num() const {
+        // hard cap — corrupt NumElements se bachao
+        if (NumElements <= 0 || NumElements > MaxTotalElements) return 0;
+        return NumElements;
+    }
 
     inline bool IsValidIndex(int32_t index) const {
-        return index >= 0 && index < NumElements;
+        return index > 0 && index < Num();
     }
 
-    inline NameEntry* GetEntry(int32_t index) const {
+    // safe getter — null-safe, out-of-range safe, chunk-null safe
+    inline ElementType* GetByIndex(int32_t index) const {
         if (!IsValidIndex(index)) return nullptr;
-        int32_t chunk = index / 16384;
-        int32_t within = index % 16384;
-        if (!Chunks[chunk]) return nullptr;
-        return Chunks[chunk][within];
+        int32_t chunkIdx = index / ElementsPerChunk;
+        int32_t within   = index % ElementsPerChunk;
+        if (chunkIdx < 0 || chunkIdx >= ChunkTableSize) return nullptr;
+        ElementType** chunk = Chunks[chunkIdx];
+        if (!chunk) return nullptr;
+        ElementType* entry = chunk[within];
+        return entry; // may be null — caller checks
+    }
+
+    // operator[] kept for API parity — but use GetByIndex for safety
+    inline ElementType const* const& operator[](int32_t index) const {
+        static ElementType* nullEntry = nullptr;
+        ElementType* e = GetByIndex(index);
+        if (!e) {
+            nullEntry = nullptr;
+            return nullEntry;
+        }
+        return *(ElementType**)&e;
+    }
+
+private:
+    enum {
+        ChunkTableSize = (MaxTotalElements + ElementsPerChunk - 1) / ElementsPerChunk
+    };
+
+    ElementType** Chunks[ChunkTableSize];
+    int32_t NumElements;
+    int32_t NumChunks;
+};
+
+using TNameEntryArray =
+    TStaticIndirectArrayThreadSafeRead<FNameEntry, 2 * 1024 * 1024, 16384>;
+
+struct FName {
+    union {
+        struct {
+            int32_t ComparisonIndex;
+            int32_t Number;
+        };
+    };
+
+    inline FName() : ComparisonIndex(0), Number(0) {}
+    inline FName(int32_t i) : ComparisonIndex(i), Number(0) {}
+
+    // string constructor — fully guarded, crash-free
+    FName(const char* nameToFind) : ComparisonIndex(0), Number(0) {
+        if (!nameToFind) return;
+        if (!GNames) return;
+
+        static std::unordered_set<int> cache;
+        for (auto i : cache) {
+            FNameEntry* e = GNames->GetByIndex(i);
+            if (e && !e->IsWide() && !std::strcmp(e->GetAnsiName(), nameToFind)) {
+                ComparisonIndex = i;
+                return;
+            }
+        }
+
+        int32_t count = GNames->Num();
+        for (int32_t i = 1; i < count; ++i) {
+            FNameEntry* e = GNames->GetByIndex(i);
+            if (!e) continue;
+            if (e->IsWide()) continue;
+            if (!std::strcmp(e->GetAnsiName(), nameToFind)) {
+                cache.insert(i);
+                ComparisonIndex = i;
+                return;
+            }
+        }
+    }
+
+    static TNameEntryArray* GNames;
+    static inline TNameEntryArray* GetNamesPtr() { return GNames; }
+
+    inline const char* GetName() const {
+        if (!GNames) return "<no-gnames>";
+        FNameEntry* e = GNames->GetByIndex(ComparisonIndex);
+        if (!e) return "<null>";
+        if (e->IsWide()) return "<wide>";
+        return e->GetAnsiName();
+    }
+
+    inline bool operator==(const FName& other) const {
+        return ComparisonIndex == other.ComparisonIndex;
     }
 };
 
-NameArray* g_NamePool = nullptr;
-
-NameArray* FetchNamePool() {
-    uintptr_t addr = GetShadowTrackerAddr(Offsets::GNamesFunc);
-    if (!IsValidPtr(addr)) return nullptr;
-
-    using Fn = NameArray*(*)();
-    auto fn = reinterpret_cast<Fn>(addr);
-    return fn ? fn() : nullptr;
-}
-
-void InitNamePool() {
-    g_NamePool = FetchNamePool();
-    while (!g_NamePool) {
-        g_NamePool = FetchNamePool();
-        sleep(1);
-    }
-}
-
-
+// static member definition — header-only ke liye inline
+inline TNameEntryArray* FName::GNames = nullptr;
+} // namespace nosdk
 // ==============================================================================
 // 1. RAW STRUCTS (Memory Layout)
 // ==============================================================================
+nosdk::TNameEntryArray *GetGNames() {
+    uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
+    if (!IsValidPtr(fnAddr))
+        return nullptr;
+
+    using FnType = nosdk::TNameEntryArray *(*)();
+    auto fn = reinterpret_cast<FnType>(fnAddr);
+    nosdk::TNameEntryArray* arr = fn();
+
+    // validate before storing — crash se pehle pakdo
+    if (!arr) return nullptr;
+    if (arr->Num() <= 0) return nullptr;
+
+    return arr;
+}
 
 namespace off {
     // ============ WORLD ============
@@ -803,7 +905,24 @@ void *botcheatxd() {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10* NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if(Cheatbotlp) { botcheatxd(); }
     });
-    InitNamePool();
+    nosdk::FName::GNames = nullptr;
+int tries = 0;
+while (!nosdk::FName::GNames && tries < 60) {
+    nosdk::FName::GNames = GetGNames();
+    if (!nosdk::FName::GNames) sleep(1);
+    tries++;
+}
+
+if (nosdk::FName::GNames) {
+    printf("[gnames] num=%d\n", nosdk::FName::GNames->Num());
+    const char* n0 = nosdk::FName(0).GetName();
+    printf("[gnames] idx0='%s'\n", n0 ? n0 : "?");
+    int headCmp = nosdk::FName("Head").ComparisonIndex;
+    const char* nh = nosdk::FName(headCmp).GetName();
+    printf("[gnames] Head='%s' cmp=%d\n", nh ? nh : "?", headCmp);
+} else {
+    printf("[gnames] FAILED — GNames null after 60 tries\n");
+}
   // FName::GNames = GetGNames();
   // while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
    UObject::GUObjectArray = (FUObjectArray *) (CHEATBOTOWNER());
