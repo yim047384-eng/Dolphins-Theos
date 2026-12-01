@@ -118,21 +118,7 @@ TNameEntryArray *GetGNames() {
 }
 */
 
-nosdk::TNameEntryArray *GetGNames() {
-    uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
-    if (!IsValidPtr(fnAddr))
-        return nullptr;
 
-    using FnType = nosdk::TNameEntryArray *(*)();
-    auto fn = reinterpret_cast<FnType>(fnAddr);
-    nosdk::TNameEntryArray* arr = fn();
-
-    // validate before storing — crash se pehle pakdo
-    if (!arr) return nullptr;
-    if (arr->Num() <= 0) return nullptr;
-
-    return arr;
-}
 
 #include <unordered_set>
 
