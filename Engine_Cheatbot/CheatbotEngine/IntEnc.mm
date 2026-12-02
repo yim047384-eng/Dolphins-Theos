@@ -385,8 +385,8 @@ void DrawPlayerESP(UCanvas* Canvas) {
           FVector HeadPos = ReadBoneWorldPos((uintptr_t)Player, 6);
           FVector RootPos = ReadBoneWorldPos((uintptr_t)Player, 0);
 
-if (fabsf(HeadPos.X) < 1.f && fabsf(HeadPos.Y) < 1.f) continue;
-if (fabsf(RootPos.X) < 1.f && fabsf(RootPos.Y) < 1.f) continue;
+//if (fabsf(HeadPos.X) < 1.f && fabsf(HeadPos.Y) < 1.f) continue;
+//if (fabsf(RootPos.X) < 1.f && fabsf(RootPos.Y) < 1.f) continue;
         FVector2D HeadPosition, RootPosition;
         if (!WorldToScreenBone(HeadPos, &HeadPosition) ||
             !WorldToScreenBone(RootPos, &RootPosition)) continue;
