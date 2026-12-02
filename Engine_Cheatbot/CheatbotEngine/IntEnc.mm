@@ -306,25 +306,70 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }
 
-FVector ReadBoneWorldPos(uintptr_t player, int boneIndex) {
-    if (!IsValidPtr(player)) return {};
 
-    uintptr_t mesh = safe_read<uintptr_t>(player + off::MESH);
-    if (!IsValidPtr(mesh)) return {};
+    // ---- RAW STRUCTS (Sirf memory read ke liye) ----
+struct FQuatRaw { float X, Y, Z, W; };
 
-    uintptr_t boneArray = safe_read<uintptr_t>(mesh + off::BONE_ARRAY_DATA);
-    int32_t   boneCount = safe_read<int32_t>  (mesh + off::BONE_ARRAY_COUNT);
-    if (!IsValidPtr(boneArray) || boneIndex < 0 || boneIndex >= boneCount || boneCount > 500)
-        return {};
+// FTransform layout (48 bytes)
+struct FTransformRaw {
+    FQuatRaw Rotation;      // +0x00 (16 bytes)
+    float TranslationX;     // +0x10
+    float TranslationY;     // +0x14
+    float TranslationZ;     // +0x18
+    float ScaleX;           // +0x1C
+    float ScaleY;           // +0x20
+    float ScaleZ;           // +0x24
+    char pad[8];            // +0x28 (Alignment)
+};
 
-    FVector bone = safe_read<FVector>(boneArray + boneIndex * 0x30 + 0x10);
-    if (fabsf(bone.X) < 1.f && fabsf(bone.Y) < 1.f) return {};
+// ---- EXACT TRANSFORM MATH ----
+FVector TransformToLocation(const FTransformRaw& compToWorld, const FTransformRaw& localBone) {
+    FVector worldPos;
+    
+    // 1. Local Translation (Bone position relative to mesh)
+    float lx = localBone.TranslationX;
+    float ly = localBone.TranslationY;
+    float lz = localBone.TranslationZ;
 
-    uintptr_t rootComp = safe_read<uintptr_t>(player + off::PC_ROOTCOMPONENT);
-    if (!IsValidPtr(rootComp)) return {};
-    FVector world = safe_read<FVector>(rootComp + off::SCENE_WORLDLOCATION);
+    // 2. ComponentToWorld Rotation (Quaternion)
+    float qx = compToWorld.Rotation.X;
+    float qy = compToWorld.Rotation.Y;
+    float qz = compToWorld.Rotation.Z;
+    float qw = compToWorld.Rotation.W;
 
-    return { bone.X + world.X, bone.Y + world.Y, bone.Z + world.Z };
+    // 3. Rotate Local Position by ComponentToWorld Quaternion
+    float rx = lx * (1 - 2*qy*qy - 2*qz*qz) + ly * (2*qx*qy - 2*qz*qw) + lz * (2*qx*qz + 2*qy*qw);
+    float ry = lx * (2*qx*qy + 2*qz*qw) + ly * (1 - 2*qx*qx - 2*qz*qz) + lz * (2*qy*qz - 2*qx*qw);
+    float rz = lx * (2*qx*qz - 2*qy*qw) + ly * (2*qy*qz + 2*qx*qw) + lz * (1 - 2*qx*qx - 2*qy*qy);
+
+    // 4. Add ComponentToWorld Translation (World Position of Mesh)
+    worldPos.X = rx + compToWorld.TranslationX;
+    worldPos.Y = ry + compToWorld.TranslationY;
+    worldPos.Z = rz + compToWorld.TranslationZ;
+
+    return worldPos;
+}
+
+// ---- FINAL GET BONE POS ----
+FVector ReadBoneWorldPos(uintptr_t Actor, int idx) {
+    if (!Actor) return FVector{0, 0, 0};
+
+    // 1. Mesh pointer (0x510)
+    uintptr_t Mesh = *(uintptr_t*)(Actor + 0x510);
+    if (!Mesh) return FVector{0, 0, 0};
+
+    // 2. Bones Array pointer (0xA20)
+    uintptr_t Bones = *(uintptr_t*)(Mesh + 0xA20); 
+    if (!Bones) return FVector{0, 0, 0};
+
+    // 3. ComponentToWorld FTransform (0x210)
+    FTransformRaw compToWorld = *(FTransformRaw*)(Mesh + 0x210);
+
+    // 4. Local Bone FTransform (48 bytes per bone)
+    FTransformRaw localBone = *(FTransformRaw*)(Bones + (idx * 48));
+
+    // 5. Calculate World Position
+    return TransformToLocation(compToWorld, localBone);
 }
 
 void DrawPlayerESP(UCanvas* Canvas) {
