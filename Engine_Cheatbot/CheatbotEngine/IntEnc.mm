@@ -330,26 +330,24 @@ struct FTransformRaw {
 FVector ReadBoneWorldPos(uintptr_t Actor, int idx) {
     if (!Actor) return FVector{0, 0, 0};
 
-    // 1. Safe read Mesh (0x510)
     uintptr_t Mesh = *(uintptr_t*)(Actor + 0x510);
     if (!Mesh) return FVector{0, 0, 0};
 
-    // 2. Safe read Bones Array (0xA20)
     uintptr_t Bones = *(uintptr_t*)(Mesh + 0xA20); 
     if (!Bones) return FVector{0, 0, 0};
 
-    // 3. Safe read Rotation (0x210) & Position (0x220)
+    // 1. Rotation (0x210) aur Position (0x220) alag nikal
     FQuatRaw meshRot = *(FQuatRaw*)(Mesh + 0x210);
     FVector meshPos  = *(FVector*)(Mesh + 0x220);
-    
-    // 4. Safe read Local Bone (48 bytes)
+
+    // 2. Local Bone Transform (48 bytes per bone)
     FTransformRaw localBone = *(FTransformRaw*)(Bones + (idx * 48));
 
-    // 5. Crash Shield: Check for invalid float values (NaN/Infinity)
+    // 3. Crash Shield (Game crash na ho isliye)
     if (isnan(meshPos.X) || isnan(meshPos.Y) || isnan(meshPos.Z) || 
         isinf(meshPos.X) || isinf(meshPos.Y) || isinf(meshPos.Z) ||
         isnan(meshRot.W) || isinf(meshRot.W) ||
-        isnan(localBone.TranslationX)) {
+        isnan(localBone.TranslationX) || isnan(localBone.TranslationY) || isnan(localBone.TranslationZ)) {
         return FVector{0, 0, 0};
     }
 
@@ -358,7 +356,7 @@ FVector ReadBoneWorldPos(uintptr_t Actor, int idx) {
     float qz = meshRot.Z;
     float qw = meshRot.W;
     
-    // 6. Normalize Quaternion (Line ko perfectly body pe lock karta hai)
+    // 4. Quaternion Normalize (Line ko perfectly lock karta hai)
     float mag = sqrtf(qx*qx + qy*qy + qz*qz + qw*qw);
     if (mag > 0.0f) { 
         qx /= mag; qy /= mag; qz /= mag; qw /= mag; 
@@ -370,18 +368,18 @@ FVector ReadBoneWorldPos(uintptr_t Actor, int idx) {
     float ly = localBone.TranslationY;
     float lz = localBone.TranslationZ;
 
-    // 7. Quaternion Math (Rotate local bone to world)
+    // 5. Local position ko Mesh ki Rotation se ghumao (Exact Math)
     float rx = lx * (1.0f - 2.0f*qy*qy - 2.0f*qz*qz) + ly * (2.0f*qx*qy - 2.0f*qz*qw) + lz * (2.0f*qx*qz + 2.0f*qy*qw);
     float ry = lx * (2.0f*qx*qy + 2.0f*qz*qw) + ly * (1.0f - 2.0f*qx*qx - 2.0f*qz*qz) + lz * (2.0f*qy*qz - 2.0f*qx*qw);
     float rz = lx * (2.0f*qx*qz - 2.0f*qy*qw) + ly * (2.0f*qy*qz + 2.0f*qx*qw) + lz * (1.0f - 2.0f*qx*qx - 2.0f*qy*qy);
 
-    // 8. Final World Position
+    // 6. Rotated position + World Position
     FVector worldPos;
     worldPos.X = rx + meshPos.X;
     worldPos.Y = ry + meshPos.Y;
     worldPos.Z = rz + meshPos.Z;
 
-    // 9. Final Crash Shield
+    // 7. Final Crash Shield
     if (isnan(worldPos.X) || isnan(worldPos.Y) || isnan(worldPos.Z) ||
         isinf(worldPos.X) || isinf(worldPos.Y) || isinf(worldPos.Z) ||
         worldPos.X == 0.0f || worldPos.Y == 0.0f || worldPos.Z == 0.0f) {
