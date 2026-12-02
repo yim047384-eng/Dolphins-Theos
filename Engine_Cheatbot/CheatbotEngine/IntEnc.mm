@@ -103,153 +103,15 @@ uintptr_t CHEATBOTOWNER() {
     return GetShadowTrackerAddr(0x109E108E8ULL);
 }
 
+TNameEntryArray *GetGNames() {
+    uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
+    if (!IsValidPtr(fnAddr))
+        return nullptr;
 
-#include <cstdint>
-#include <cstring>
-#include <string>
-#include <unordered_set>
-
-namespace nosdk {
-
-class FNameEntry {
-public:
-    static constexpr int32_t NAME_WIDE_MASK   = 0x1;
-    static constexpr int32_t NAME_INDEX_SHIFT = 1;
-
-    int32_t Index;
-#if defined(__LP64__)
-    char pad[0x8];
-#else
-    char pad[0x4];
-#endif
-    union {
-        char    AnsiName[1024];
-        wchar_t WideName[1024];
-    };
-
-    inline int32_t GetIndex() const { return Index >> NAME_INDEX_SHIFT; }
-    inline bool IsWide() const { return Index & NAME_WIDE_MASK; }
-    inline const char* GetAnsiName() const { return AnsiName; }
-    inline const wchar_t* GetWideName() const { return WideName; }
-};
-
-template <typename ElementType, int32_t MaxTotalElements, int32_t ElementsPerChunk>
-class TStaticIndirectArrayThreadSafeRead {
-public:
-    inline int32_t Num() const {
-        if (NumElements <= 0 || NumElements > MaxTotalElements) return 0;
-        return NumElements;
-    }
-    inline bool IsValidIndex(int32_t index) const {
-        return index > 0 && index < Num();
-    }
-    inline ElementType* GetByIndex(int32_t index) const {
-        if (!IsValidIndex(index)) return nullptr;
-        int32_t chunkIdx = index / ElementsPerChunk;
-        int32_t within   = index % ElementsPerChunk;
-        if (chunkIdx < 0 || chunkIdx >= ChunkTableSize) return nullptr;
-        ElementType** chunk = Chunks[chunkIdx];
-        if (!chunk) return nullptr;
-        return chunk[within];
-    }
-private:
-    enum {
-        ChunkTableSize = (MaxTotalElements + ElementsPerChunk - 1) / ElementsPerChunk
-    };
-    ElementType** Chunks[ChunkTableSize];
-    int32_t NumElements;
-    int32_t NumChunks;
-};
-
-using TNameEntryArray =
-    TStaticIndirectArrayThreadSafeRead<FNameEntry, 2 * 1024 * 1024, 16384>;
-
-struct FName {
-    union {
-        struct {
-            int32_t ComparisonIndex;
-            int32_t Number;
-        };
-    };
-
-    inline FName() : ComparisonIndex(0), Number(0) {}
-    inline FName(int32_t i) : ComparisonIndex(i), Number(0) {}
-
-    FName(const char* nameToFind);
-
-    static TNameEntryArray* GNames;
-
-    inline const char* GetName() const {
-        if (!GNames) return "<no-gnames>";
-        FNameEntry* e = GNames->GetByIndex(ComparisonIndex);
-        if (!e) return "<null>";
-        if (e->IsWide()) return "<wide>";
-        return e->GetAnsiName();
-    }
-
-    inline bool operator==(const FName& other) const {
-        return ComparisonIndex == other.ComparisonIndex;
-    }
-};
-
-} // namespace nosdk
-
-
-
-nosdk::TNameEntryArray* nosdk::FName::GNames = nullptr;
-
-namespace nosdk {
-    FName::FName(const char* nameToFind) : ComparisonIndex(0), Number(0) {
-        if (!nameToFind || !GNames) return;
-        static std::unordered_set<int> cache;
-        for (auto i : cache) {
-            FNameEntry* e = GNames->GetByIndex(i);
-            if (e && !e->IsWide() && !std::strcmp(e->GetAnsiName(), nameToFind)) {
-                ComparisonIndex = i;
-                return;
-            }
-        }
-        int32_t count = GNames->Num();
-        for (int32_t i = 1; i < count; ++i) {
-            FNameEntry* e = GNames->GetByIndex(i);
-            if (!e || e->IsWide()) continue;
-            if (!std::strcmp(e->GetAnsiName(), nameToFind)) {
-                cache.insert(i);
-                ComparisonIndex = i;
-                return;
-            }
-        }
-    }
+    using FnType = TNameEntryArray *(*)();
+    auto fn = reinterpret_cast<FnType>(fnAddr);
+    return fn();
 }
-
-
-
-// purana GetGNames — hata de, yeh SDK function call karta hai, crash
-// nosdk::TNameEntryArray *GetGNames() {
-//     uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
-//     if (!IsValidPtr(fnAddr)) return nullptr;
-//     using FnType = nosdk::TNameEntryArray *(*)();
-//     auto fn = reinterpret_cast<FnType>(fnAddr);
-//     nosdk::TNameEntryArray* arr = fn();
-//     if (!arr) return nullptr;
-//     if (arr->Num() <= 0) return nullptr;
-//     return arr;
-// }
-
-// naya — pure external, function call zero
-nosdk::TNameEntryArray *GetGNames() {
-    uintptr_t slide = GetShadowTrackerSlide();
-    if (!slide) return nullptr;
-    uintptr_t globalAddr = slide + 0x109BDB980ULL;
-    if (!IsValidPtr(globalAddr)) return nullptr;
-    nosdk::TNameEntryArray* arr = *(nosdk::TNameEntryArray**)globalAddr;
-    if (!arr) return nullptr;
-    if (arr->Num() <= 0) return nullptr;
-    return arr;
-}
-// ==============================================================================
-// 1. RAW STRUCTS (Memory Layout)
-// ==============================================================================
 
 namespace off {
     constexpr uintptr_t FUN            = 0x1019A422C;
@@ -274,7 +136,7 @@ namespace off {
     constexpr uintptr_t NEARDEATHBREATH = 0x1cb0;
 
     constexpr uintptr_t SCENE_RELATIVELOCATION = 0x1e4;
-    constexpr uintptr_t SCENE_WORLDLOCATION    = 0x218;
+    constexpr uintptr_t SCENE_WORLDLOCATION    = 0x220;
 
     constexpr uintptr_t CANVAS_SIZEX = 0x40;
     constexpr uintptr_t CANVAS_SIZEY = 0x44;
@@ -472,7 +334,7 @@ void DrawPlayerESP(UCanvas* Canvas) {
 
         if (pKey == lKey || pTeam == lTeam || dead || hidden) continue;
 
-        FVector hisLoc = hisRoot->K2_GetComponentLocation();
+        FVector hisLoc = safe_read<FVector>  (hisRoot + off::SCENE_WORLDLOCATION);
         float dx = hisLoc.X - myLoc.X, dy = hisLoc.Y - myLoc.Y, dz = hisLoc.Z - myLoc.Z;
         float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
         if (Distance > 500.f) continue;
@@ -492,7 +354,7 @@ void DrawPlayerESP(UCanvas* Canvas) {
         auto rootc = safe_read<USceneComponent*>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
         if (!rootc) continue;
 
-        FVector PlayerPos = rootc->K2_GetComponentLocation();
+        FVector PlayerPos = safe_read<FVector>  (rootc + off::SCENE_WORLDLOCATION);
         FVector Screen;
         int distanceX;
         if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
@@ -728,33 +590,17 @@ void *botcheatxd() {
 // ========== INITIALIZATION ================
 // ==========================================
 
+
 @implementation JHCJDrawView
 
 + (void)load {
-    // GNames init delayed — image load ke baad, crash-free
-    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(5* NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        nosdk::FName::GNames = nullptr;
-        int tries = 0;
-        while (!nosdk::FName::GNames && tries < 60) {
-            nosdk::FName::GNames = GetGNames();
-            if (!nosdk::FName::GNames) sleep(1);
-            tries++;
-        }
-
-        if (nosdk::FName::GNames) {
-            printf("[gnames] num=%d\n", nosdk::FName::GNames->Num());
-            const char* n0 = nosdk::FName(0).GetName();
-            printf("[gnames] idx0='%s'\n", n0 ? n0 : "?");
-            int headCmp = nosdk::FName("Head").ComparisonIndex;
-            printf("[gnames] Head cmp=%d\n", headCmp);
-        } else {
-            printf("[gnames] FAILED — GNames null after 60 tries\n");
-        }
-
-        if (Cheatbotlp) { botcheatxd(); }
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10* NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+        if(Cheatbotlp) { botcheatxd(); }
     });
-
-    UObject::GUObjectArray = (FUObjectArray *) (CHEATBOTOWNER());
+   FName::GNames = GetGNames();
+   while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
+   UObject::GUObjectArray = (FUObjectArray *) (CHEATBOTOWNER());
 }
+
 
 @end
