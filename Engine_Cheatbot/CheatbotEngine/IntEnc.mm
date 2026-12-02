@@ -327,7 +327,7 @@ struct FTransformRaw {
     char pad[8];            // +0x28
 };
 
-FVector GetBonePos(uintptr_t Actor, int idx) {
+FVector ReadBoneWorldPos(uintptr_t Actor, int idx) {
     if (!Actor) return FVector{0, 0, 0};
 
     // 1. Safe read Mesh (0x510)
