@@ -313,9 +313,9 @@ void DrawPlayerESP(UCanvas* Canvas) {
     uint32_t lKey  = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_PLAYERKEY);
     uint32_t lTeam = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_TEAMID);
 
-    auto myRoot = safe_read<USceneComponent*>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
-    if (!myRoot) return;
-    FVector myLoc = safe_read<FVector>((uintptr_t)myRoot + off::SCENE_RELATIVELOCATION);
+    auto myRoot = safe_read<uintptr_t>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
+    if (!IsValidPtr(myRoot)) return;
+    FVector myLoc = safe_read<FVector>(myRoot + off::SCENE_WORLDLOCATION);
 
     auto Actors = GetActors();
     for (auto& Actor : Actors) {
@@ -323,8 +323,6 @@ void DrawPlayerESP(UCanvas* Canvas) {
         if (!Actor->IsA(ASTExtraPlayerCharacter::StaticClass())) continue;
 
         auto Player = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
-        auto hisRoot = safe_read<USceneComponent*>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
-        if (!hisRoot) continue;
 
         uint32_t pKey  = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_PLAYERKEY);
         uint32_t pTeam = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_TEAMID);
@@ -334,16 +332,20 @@ void DrawPlayerESP(UCanvas* Canvas) {
 
         if (pKey == lKey || pTeam == lTeam || dead || hidden) continue;
 
-        FVector hisLoc = safe_read<FVector>  (hisRoot + off::SCENE_WORLDLOCATION);
+        auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(hisRoot)) continue;
+
+        FVector hisLoc = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
         float dx = hisLoc.X - myLoc.X, dy = hisLoc.Y - myLoc.Y, dz = hisLoc.Z - myLoc.Z;
         float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
         if (Distance > 500.f) continue;
 
         if (isBot) totalBots++; else totalEnemies++;
 
+     //   FVector HeadBone = GetBonePos((uintptr_t)Player, 6);
         FVector HeadBone = Player->GetBonePos("Head", {});
         bool IsVisible = localPlayerController->LineOfSightTo(
-         localPlayerController->PlayerCameraManager, HeadBone, true);
+            localPlayerController->PlayerCameraManager, HeadBone, true);
 
         FLinearColor Color;
         if (isBot && IsVisible)        Color = FLinearColor(0,1,0,1);
@@ -351,16 +353,17 @@ void DrawPlayerESP(UCanvas* Canvas) {
         else if (!isBot && !IsVisible) Color = FLinearColor(1,0,0,1);
         else                           Color = FLinearColor(1,1,1,1);
 
-        auto rootc = safe_read<USceneComponent*>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
-        if (!rootc) continue;
-
-        FVector PlayerPos = safe_read<FVector>  (rootc + off::SCENE_WORLDLOCATION);
+        FVector PlayerPos = hisLoc;
         FVector Screen;
         int distanceX;
         if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
 
         FVector HeadPos = Player->GetBonePos("Head", {});
         FVector RootPos = Player->GetBonePos("Root", {});
+     //   FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
+     //   FVector RootPos = GetBonePos((uintptr_t)Player, 0);
+      //  if (fabsf(HeadPos.X) < 1.f && fabsf(HeadPos.Y) < 1.f) continue;
+     //   if (fabsf(RootPos.X) < 1.f && fabsf(RootPos.Y) < 1.f) continue;
 
         FVector2D HeadPosition, RootPosition;
         if (!WorldToScreenBone(HeadPos, &HeadPosition) ||
@@ -371,28 +374,23 @@ void DrawPlayerESP(UCanvas* Canvas) {
         }
 
         if (isLineEsp) {
-            float MaxHP = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
-            float health = safe_read<float>((uintptr_t)Player + off::HEALTH);
+            float MaxHP      = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
+            float health     = safe_read<float>((uintptr_t)Player + off::HEALTH);
             float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
 
             DrawFilledRectangle(Canvas, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5), FLinearColor(0,0,0,1));
 
-            if (health > 70.0f) {
+            if (health > 70.0f)
                 DrawFilledRectangle(Canvas, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, FLinearColor(0,1,0,1));
-            }
-            else if (health > 30.0f && health <= 70.0f) {
+            else if (health > 30.0f && health <= 70.0f)
                 DrawFilledRectangle(Canvas, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, FLinearColor(1,1,0,1));
-            }
-            else if (health > 0.0f && health <= 30.0f) {
+            else if (health > 0.0f && health <= 30.0f)
                 DrawFilledRectangle(Canvas, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, FLinearColor(1,0,0,1));
-            }
-            else if (health <= 0) {
+            else if (health <= 0)
                 DrawFilledRectangle(Canvas, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * KnockHealth / MaxHP, FLinearColor(1,0,0,1));
-            }
         }
     }
 }
-
 void DrawMSG(UCanvas* Canvas) {
     if (!Canvas || !Font) return;
 
