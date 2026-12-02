@@ -307,7 +307,11 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
 }
 
 
-// ---- RAW STRUCTS ----
+// ==========================================
+// ===== GET BONE POS (OFFSET BASE) =========
+// ==========================================
+
+// Raw structs
 struct FQuatRaw { 
     float X, Y, Z, W; 
 };
@@ -323,33 +327,64 @@ struct FTransformRaw {
     char pad[8];            // +0x28
 };
 
-
-FVector ReadBoneWorldPos(uintptr_t Actor, int idx) {
+FVector GetBonePos(uintptr_t Actor, int idx) {
     if (!Actor) return FVector{0, 0, 0};
 
-    // 1. Mesh pointer (0x510)
+    // 1. Safe read Mesh (0x510)
     uintptr_t Mesh = *(uintptr_t*)(Actor + 0x510);
     if (!Mesh) return FVector{0, 0, 0};
 
-    // 2. Bones Array pointer (0xA20)
+    // 2. Safe read Bones Array (0xA20)
     uintptr_t Bones = *(uintptr_t*)(Mesh + 0xA20); 
     if (!Bones) return FVector{0, 0, 0};
 
-    // 3. Mesh ki World Position (0x220 se seedha FVector)
-    FVector meshPos = *(FVector*)(Mesh + 0x220);
-
-    // 4. Bone ka Local Transform (48 bytes)
+    // 3. Safe read Rotation (0x210) & Position (0x220)
+    FQuatRaw meshRot = *(FQuatRaw*)(Mesh + 0x210);
+    FVector meshPos  = *(FVector*)(Mesh + 0x220);
+    
+    // 4. Safe read Local Bone (48 bytes)
     FTransformRaw localBone = *(FTransformRaw*)(Bones + (idx * 48));
 
-    // 5. Direct add (Bina rotation ke)
-    FVector worldPos;
-    worldPos.X = meshPos.X + localBone.TranslationX;
-    worldPos.Y = meshPos.Y + localBone.TranslationY;
-    worldPos.Z = meshPos.Z + localBone.TranslationZ;
+    // 5. Crash Shield: Check for invalid float values (NaN/Infinity)
+    if (isnan(meshPos.X) || isnan(meshPos.Y) || isnan(meshPos.Z) || 
+        isinf(meshPos.X) || isinf(meshPos.Y) || isinf(meshPos.Z) ||
+        isnan(meshRot.W) || isinf(meshRot.W) ||
+        isnan(localBone.TranslationX)) {
+        return FVector{0, 0, 0};
+    }
 
-    // 6. Crash se bachne ke liye check: agar NaN ya Infinity ho toh (0,0,0) bhej de
+    float qx = meshRot.X;
+    float qy = meshRot.Y;
+    float qz = meshRot.Z;
+    float qw = meshRot.W;
+    
+    // 6. Normalize Quaternion (Line ko perfectly body pe lock karta hai)
+    float mag = sqrtf(qx*qx + qy*qy + qz*qz + qw*qw);
+    if (mag > 0.0f) { 
+        qx /= mag; qy /= mag; qz /= mag; qw /= mag; 
+    } else {
+        return FVector{0, 0, 0};
+    }
+
+    float lx = localBone.TranslationX;
+    float ly = localBone.TranslationY;
+    float lz = localBone.TranslationZ;
+
+    // 7. Quaternion Math (Rotate local bone to world)
+    float rx = lx * (1.0f - 2.0f*qy*qy - 2.0f*qz*qz) + ly * (2.0f*qx*qy - 2.0f*qz*qw) + lz * (2.0f*qx*qz + 2.0f*qy*qw);
+    float ry = lx * (2.0f*qx*qy + 2.0f*qz*qw) + ly * (1.0f - 2.0f*qx*qx - 2.0f*qz*qz) + lz * (2.0f*qy*qz - 2.0f*qx*qw);
+    float rz = lx * (2.0f*qx*qz - 2.0f*qy*qw) + ly * (2.0f*qy*qz + 2.0f*qx*qw) + lz * (1.0f - 2.0f*qx*qx - 2.0f*qy*qy);
+
+    // 8. Final World Position
+    FVector worldPos;
+    worldPos.X = rx + meshPos.X;
+    worldPos.Y = ry + meshPos.Y;
+    worldPos.Z = rz + meshPos.Z;
+
+    // 9. Final Crash Shield
     if (isnan(worldPos.X) || isnan(worldPos.Y) || isnan(worldPos.Z) ||
-        isinf(worldPos.X) || isinf(worldPos.Y) || isinf(worldPos.Z)) {
+        isinf(worldPos.X) || isinf(worldPos.Y) || isinf(worldPos.Z) ||
+        worldPos.X == 0.0f || worldPos.Y == 0.0f || worldPos.Z == 0.0f) {
         return FVector{0, 0, 0};
     }
 
