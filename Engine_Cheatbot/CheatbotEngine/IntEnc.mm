@@ -286,6 +286,7 @@ bool WorldToScreenPlayer(FVector pos, FVector& screen, int* distance) {
     return !(screen.X == 0 && screen.Y == 0 && screen.Z == 0);
 }
 
+
 bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     Matrix ViewMatrix = GetMatrix();
 
