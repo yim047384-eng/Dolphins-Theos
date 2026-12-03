@@ -310,17 +310,21 @@ FVector ReadBoneWorldPos(uintptr_t Actor, int Idx) {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
     if (!slide) return {};
 
-    auto BonePos  = (FVector(*)(uintptr_t, uint64_t))(slide + 0x02CB3FF4ULL);
-    auto BoneName = (uint64_t*(*)(uint64_t*, uintptr_t, int))(slide + 0x05B0B400ULL);
+    // GetBoneName: (mesh, index) → uint64_t
+    auto fnGetBoneName = (uint64_t(*)(uintptr_t, int))
+        (slide + 0x5B0B400ULL);
 
-    uintptr_t Mesh = *(uintptr_t*)(Actor + 0x510);
+    // GetBonePos: (actor, uint64_t) → FVector  
+    auto fnGetBonePos = (FVector(*)(uintptr_t, uint64_t))
+        (slide + 0x2CB3FF4ULL);
+
+    uintptr_t Mesh = safe_read<uintptr_t>(Actor + 0x510);
     if (!IsValidPtr(Mesh)) return {};
 
-    uint64_t Bone = 0;
-    BoneName(&Bone, Mesh, Idx);
+    uint64_t Bone = fnGetBoneName(Mesh, Idx);
     if (!Bone) return {};
 
-    return BonePos(Actor, Bone);
+    return fnGetBonePos(Actor, Bone);
 }
 
 
