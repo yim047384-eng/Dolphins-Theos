@@ -306,38 +306,24 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }
 
-// Tere IDA offsets
-constexpr uintptr_t GET_BONE_NAME_OFFSET = 0x1050B0400;
-constexpr uintptr_t GET_BONE_POS_OFFSET  = 0x102CB3FF4;
-
-struct RawFName { int32_t ComparisonIndex, Number; };
-
 FVector ReadBoneWorldPos(uintptr_t Actor, int Idx) {
-    if (!Actor) return FVector{0, 0, 0};
+    // 1. Function pointers (Tere IDA offsets)
+    static auto BonePos = (FVector(*)(uintptr_t, uint64_t))GetShadowTrackerAddr(0x102CB3FF4);
+    static auto BoneName = (uint64_t*(*)(uint64_t*, uintptr_t, int))GetShadowTrackerAddr(0x105B0B400);
 
-    uintptr_t Mesh = *(uintptr_t*)(Actor + 0x510); // Mesh check
-    if (!Mesh) return FVector{0, 0, 0};
-
-    // 1. Bone Name nikal (FName)
-    using FnGetName = void(*)(RawFName*, uintptr_t, int);
-    RawFName boneName = {0, 0};
-    reinterpret_cast<FnGetName>(GetShadowTrackerAddr(GET_BONE_NAME_OFFSET))(&boneName, Mesh, Idx);
-
-    if (boneName.ComparisonIndex == 0) return FVector{0, 0, 0};
-
-    // 2. Game ka GetBonePos call kar (Actor, FName, FVector)
-    using FnGetPos = FVector(*)(uintptr_t, uint64_t, FVector);
-    auto GetPosFn = reinterpret_cast<FnGetPos>(GetShadowTrackerAddr(GET_BONE_POS_OFFSET));
+    // 2. Mesh nikal (Tera offset 0x510)
+    auto Mesh = *(uintptr_t*)(Actor + 0x510);
     
-    uint64_t fnameRaw = *(uint64_t*)&boneName;
-    FVector result = GetPosFn(Actor, fnameRaw, FVector{0, 0, 0});
-
-    // 3. Crash Shield (sirf safety ke liye, normally zaroorat nahi padegi)
-    if (isnan(result.X) || isnan(result.Y) || isnan(result.Z)) return FVector{0, 0, 0};
+    if (Mesh) {
+        uint64_t Bone = 0;
+        BoneName(&Bone, Mesh, Idx);
+        
+        // 3. Original code ki tarah Actor pass kar
+        return BonePos(Actor, Bone);
+    }
     
-    return result;
+    return FVector{0, 0, 0};
 }
-
 
 
 
