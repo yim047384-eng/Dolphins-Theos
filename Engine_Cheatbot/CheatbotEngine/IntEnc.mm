@@ -319,7 +319,7 @@ FVector ReadBoneWorldPos(uintptr_t actor, int boneIndex) {
 
     // GetBoneName: (uint64_t* out, uintptr_t mesh, int index)
     static auto fnBoneName = (uint64_t*(*)(uint64_t*, uintptr_t, int))
-        GetShadowTrackerAddr(0x1062096F0ULL);
+        GetShadowTrackerAddr(0x105B0B400ULL);
 
     // GetBonePos: (uintptr_t actor, uint64_t bone) → FVector
     static auto fnBonePos = (FVector(*)(uintptr_t, uint64_t))
