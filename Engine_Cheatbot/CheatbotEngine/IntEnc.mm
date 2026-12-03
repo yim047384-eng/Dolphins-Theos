@@ -307,23 +307,20 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
 }
 
 FVector ReadBoneWorldPos(uintptr_t Actor, int Idx) {
-    // 1. Function pointers (Tere IDA offsets)
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
-    if (!slide) return FVector{0, 0, 0};
+    if (!slide) return {};
 
-    auto BonePos  = (FVector(*)(uintptr_t, uint64_t))(slide + 0x102CB3FF4ULL);
-    auto BoneName = (uint64_t*(*)(uint64_t*, uintptr_t, int))(slide + 0x105B0B400ULL);
+    auto BonePos  = (FVector(*)(uintptr_t, uint64_t))(slide + 0x02CB3FF4ULL);
+    auto BoneName = (uint64_t*(*)(uint64_t*, uintptr_t, int))(slide + 0x05B0B400ULL);
 
-    auto Mesh = *(uintptr_t*)(Actor + 0x510);
-    if (Mesh) {
-        uint64_t Bone = 0;
-        BoneName(&Bone, Mesh, Idx);
-        if (Bone) {
-            // YAHAN ACTOR PASS KAR (kyunki function Actor leta hai)
-            return BonePos(Actor, Bone);
-        }
-    }
-    return FVector{0, 0, 0};
+    uintptr_t Mesh = *(uintptr_t*)(Actor + 0x510);
+    if (!IsValidPtr(Mesh)) return {};
+
+    uint64_t Bone = 0;
+    BoneName(&Bone, Mesh, Idx);
+    if (!Bone) return {};
+
+    return BonePos(Actor, Bone);
 }
 
 
