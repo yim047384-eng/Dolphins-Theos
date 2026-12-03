@@ -311,82 +311,25 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
 // ===== GET BONE POS (OFFSET BASE) =========
 // ==========================================
 
-// Raw structs
-struct FQuatRaw { 
-    float X, Y, Z, W; 
-};
+FVector ReadBoneWorldPos(uintptr_t actor, int boneIndex) {
+    if (!IsValidPtr(actor)) return {};
 
-struct FTransformRaw {
-    FQuatRaw Rotation;      // +0x00
-    float TranslationX;     // +0x10
-    float TranslationY;     // +0x14
-    float TranslationZ;     // +0x18
-    float ScaleX;           // +0x1C
-    float ScaleY;           // +0x20
-    float ScaleZ;           // +0x24
-    char pad[8];            // +0x28
-};
+    uintptr_t mesh = safe_read<uintptr_t>(actor + off::MESH);
+    if (!IsValidPtr(mesh)) return {};
 
-FVector ReadBoneWorldPos(uintptr_t Actor, int idx) {
-    if (!Actor) return FVector{0, 0, 0};
+    // GetBoneName: (uint64_t* out, uintptr_t mesh, int index)
+    static auto fnBoneName = (uint64_t*(*)(uint64_t*, uintptr_t, int))
+        GetShadowTrackerAddr(0x1062096F0ULL);
 
-    uintptr_t Mesh = *(uintptr_t*)(Actor + 0x510);
-    if (!Mesh) return FVector{0, 0, 0};
+    // GetBonePos: (uintptr_t actor, uint64_t bone) → FVector
+    static auto fnBonePos = (FVector(*)(uintptr_t, uint64_t))
+        GetShadowTrackerAddr(0x102CB3FF4ULL);
 
-    uintptr_t Bones = *(uintptr_t*)(Mesh + 0xA20); 
-    if (!Bones) return FVector{0, 0, 0};
+    uint64_t bone = 0;
+    fnBoneName(&bone, mesh, boneIndex);
+    if (!bone) return {};
 
-    // 1. Rotation (0x210) aur Position (0x220) alag nikal
-    FQuatRaw meshRot = *(FQuatRaw*)(Mesh + 0x210);
-    FVector meshPos  = *(FVector*)(Mesh + 0x220);
-
-    // 2. Local Bone Transform (48 bytes per bone)
-    FTransformRaw localBone = *(FTransformRaw*)(Bones + (idx * 48));
-
-    // 3. Crash Shield (Game crash na ho isliye)
-    if (isnan(meshPos.X) || isnan(meshPos.Y) || isnan(meshPos.Z) || 
-        isinf(meshPos.X) || isinf(meshPos.Y) || isinf(meshPos.Z) ||
-        isnan(meshRot.W) || isinf(meshRot.W) ||
-        isnan(localBone.TranslationX) || isnan(localBone.TranslationY) || isnan(localBone.TranslationZ)) {
-        return FVector{0, 0, 0};
-    }
-
-    float qx = meshRot.X;
-    float qy = meshRot.Y;
-    float qz = meshRot.Z;
-    float qw = meshRot.W;
-    
-    // 4. Quaternion Normalize (Line ko perfectly lock karta hai)
-    float mag = sqrtf(qx*qx + qy*qy + qz*qz + qw*qw);
-    if (mag > 0.0f) { 
-        qx /= mag; qy /= mag; qz /= mag; qw /= mag; 
-    } else {
-        return FVector{0, 0, 0};
-    }
-
-    float lx = localBone.TranslationX;
-    float ly = localBone.TranslationY;
-    float lz = localBone.TranslationZ;
-
-    // 5. Local position ko Mesh ki Rotation se ghumao (Exact Math)
-    float rx = lx * (1.0f - 2.0f*qy*qy - 2.0f*qz*qz) + ly * (2.0f*qx*qy - 2.0f*qz*qw) + lz * (2.0f*qx*qz + 2.0f*qy*qw);
-    float ry = lx * (2.0f*qx*qy + 2.0f*qz*qw) + ly * (1.0f - 2.0f*qx*qx - 2.0f*qz*qz) + lz * (2.0f*qy*qz - 2.0f*qx*qw);
-    float rz = lx * (2.0f*qx*qz - 2.0f*qy*qw) + ly * (2.0f*qy*qz + 2.0f*qx*qw) + lz * (1.0f - 2.0f*qx*qx - 2.0f*qy*qy);
-
-    // 6. Rotated position + World Position
-    FVector worldPos;
-    worldPos.X = rx + meshPos.X;
-    worldPos.Y = ry + meshPos.Y;
-    worldPos.Z = rz + meshPos.Z;
-
-    // 7. Final Crash Shield
-    if (isnan(worldPos.X) || isnan(worldPos.Y) || isnan(worldPos.Z) ||
-        isinf(worldPos.X) || isinf(worldPos.Y) || isinf(worldPos.Z) ||
-        worldPos.X == 0.0f || worldPos.Y == 0.0f || worldPos.Z == 0.0f) {
-        return FVector{0, 0, 0};
-    }
-
-    return worldPos;
+    return fnBonePos(actor, bone);
 }
 
 void DrawPlayerESP(UCanvas* Canvas) {
