@@ -384,6 +384,8 @@ void DrawPlayerESP(UCanvas* Canvas) {
        // FVector RootPos = Player->GetBonePos("Root", {});
           FVector HeadPos = ReadBoneWorldPos((uintptr_t)Player, 6);
           FVector RootPos = ReadBoneWorldPos((uintptr_t)Player, 0);
+        if (HeadPos.X == 0.0f && HeadPos.Y == 0.0f && HeadPos.Z == 0.0f) continue;
+        if (RootPos.X == 0.0f && RootPos.Y == 0.0f && RootPos.Z == 0.0f) continue;
 
         FVector2D HeadPosition, RootPosition;
         if (!WorldToScreenBone(HeadPos, &HeadPosition) ||
