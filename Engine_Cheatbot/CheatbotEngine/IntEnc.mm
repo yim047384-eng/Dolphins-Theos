@@ -308,23 +308,23 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
 
 FVector ReadBoneWorldPos(uintptr_t Actor, int Idx) {
     // 1. Function pointers (Tere IDA offsets)
-    static auto BonePos = (FVector(*)(uintptr_t, uint64_t))GetShadowTrackerAddr(0x102CB3FF4);
-    static auto BoneName = (uint64_t*(*)(uint64_t*, uintptr_t, int))GetShadowTrackerAddr(0x105B0B400);
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (!slide) return FVector{0, 0, 0};
 
-    // 2. Mesh nikal (Tera offset 0x510)
+    auto BonePos  = (FVector(*)(uintptr_t, uint64_t))(slide + 0x102CB3FF4ULL);
+    auto BoneName = (uint64_t*(*)(uint64_t*, uintptr_t, int))(slide + 0x105B0B400ULL);
+
     auto Mesh = *(uintptr_t*)(Actor + 0x510);
-    
     if (Mesh) {
         uint64_t Bone = 0;
         BoneName(&Bone, Mesh, Idx);
-        
-        // 3. Original code ki tarah Actor pass kar
-        return BonePos(Actor, Bone);
+        if (Bone) {
+            // YAHAN ACTOR PASS KAR (kyunki function Actor leta hai)
+            return BonePos(Actor, Bone);
+        }
     }
-    
     return FVector{0, 0, 0};
 }
-
 
 
 void DrawPlayerESP(UCanvas* Canvas) {
@@ -385,8 +385,6 @@ void DrawPlayerESP(UCanvas* Canvas) {
           FVector HeadPos = ReadBoneWorldPos((uintptr_t)Player, 6);
           FVector RootPos = ReadBoneWorldPos((uintptr_t)Player, 0);
 
-//if (fabsf(HeadPos.X) < 1.f && fabsf(HeadPos.Y) < 1.f) continue;
-//if (fabsf(RootPos.X) < 1.f && fabsf(RootPos.Y) < 1.f) continue;
         FVector2D HeadPosition, RootPosition;
         if (!WorldToScreenBone(HeadPos, &HeadPosition) ||
             !WorldToScreenBone(RootPos, &RootPosition)) continue;
