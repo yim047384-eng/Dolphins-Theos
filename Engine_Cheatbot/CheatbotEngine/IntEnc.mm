@@ -305,7 +305,7 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
 
     return true;
 }
-
+/*
 FVector ReadBoneWorldPos(uintptr_t Actor, int Idx) {
     // 1. Function pointers (Tere IDA offsets)
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
@@ -410,6 +410,109 @@ void DrawPlayerESP(UCanvas* Canvas) {
                 DrawFilledRectangle(Canvas, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, FLinearColor(1,0,0,1));
             else if (health <= 0)
                 DrawFilledRectangle(Canvas, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * KnockHealth / MaxHP, FLinearColor(1,0,0,1));
+        }
+    }
+}*/
+
+FVector ReadBoneWorldPos(uintptr_t Actor, int Idx) {
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (!slide) return FVector{0, 0, 0};
+
+    auto BonePos  = (FVector(*)(uintptr_t, uint64_t))(slide + 0x102CB3FF4ULL);
+    auto BoneName = (uint64_t*(*)(uint64_t*, uintptr_t, int))(slide + 0x105B0B400ULL);
+
+    auto Mesh = *(uintptr_t*)(Actor + 0x510);
+    if (Mesh) {
+        uint64_t Bone = 0;
+        BoneName(&Bone, Mesh, Idx);
+        if (Bone) {
+            // FIX: Actor ki jagah Mesh pass kiya
+            FVector pos = BonePos(Mesh, Bone);
+            
+            // Crash & NaN Shield
+            if (isnan(pos.X) || isnan(pos.Y) || isnan(pos.Z) ||
+                isinf(pos.X) || isinf(pos.Y) || isinf(pos.Z) || pos.X == 0.0f) {
+                return FVector{0, 0, 0};
+            }
+            return pos;
+        }
+    }
+    return FVector{0, 0, 0};
+}
+
+void DrawPlayerESP(UCanvas* Canvas) {
+    if (!Canvas || !localPlayer || !localPlayerController) return;
+
+    uint32_t lKey  = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_PLAYERKEY);
+    uint32_t lTeam = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_TEAMID);
+
+    auto myRoot = safe_read<uintptr_t>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
+    if (!IsValidPtr(myRoot)) return;
+    FVector myLoc = safe_read<FVector>(myRoot + off::SCENE_WORLDLOCATION);
+
+    auto Actors = GetActors();
+    for (auto& Actor : Actors) {
+        if (!Actor || !IsValidPtr((uintptr_t)Actor)) continue;
+        if (!Actor->IsA(ASTExtraPlayerCharacter::StaticClass())) continue;
+
+        auto Player = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
+
+        uint32_t pKey  = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_PLAYERKEY);
+        uint32_t pTeam = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_TEAMID);
+        bool dead   = safe_read<bool>((uintptr_t)Player + off::BDEAD);
+        bool hidden = safe_read<bool>((uintptr_t)Player + off::BHIDDEN);
+        bool isBot  = safe_read<bool>((uintptr_t)Player + off::BENSURE);
+
+        // FIX: Apni body aur dead body skip
+        if (pKey == lKey || pTeam == lTeam || dead || hidden) continue;
+
+        auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(hisRoot)) continue;
+
+        FVector hisLoc = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
+        float dx = hisLoc.X - myLoc.X, dy = hisLoc.Y - myLoc.Y, dz = hisLoc.Z - myLoc.Z;
+        float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
+        if (Distance > 500.f) continue;
+
+        FVector HeadPos = ReadBoneWorldPos((uintptr_t)Player, 6);
+        FVector RootPos = ReadBoneWorldPos((uintptr_t)Player, 0);
+
+        // Agar bone position (0,0,0) hai toh skip karo (ghost line se bachne ke liye)
+        if (HeadPos.X == 0.0f && HeadPos.Y == 0.0f && HeadPos.Z == 0.0f) continue;
+        if (RootPos.X == 0.0f && RootPos.Y == 0.0f && RootPos.Z == 0.0f) continue;
+
+        FVector2D HeadPosition, RootPosition;
+        if (!WorldToScreenBone(HeadPos, &HeadPosition) ||
+            !WorldToScreenBone(RootPos, &RootPosition)) continue;
+
+        // 1. Line Draw (Exact body lock)
+        if (isLineEsp) {
+            DrawLine(Canvas, {(float)g_screenWidth / 2, 0}, {HeadPosition.X, HeadPosition.Y}, 2.0f, 
+                     isBot ? FLinearColor(1,1,1,1) : FLinearColor(0,1,0,1));
+        }
+
+        // 2. Health Bar Draw (Yahan fix kiya)
+        if (isHpBarEsp) {
+            float MaxHP      = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
+            float health     = safe_read<float>((uintptr_t)Player + off::HEALTH);
+            float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
+
+            // Health bar ki height Head aur Root ke difference se nikal
+            float boxHeight = RootPosition.Y - HeadPosition.Y;
+            float boxWidth = boxHeight / 4.0f; // Box ka size
+
+            // Background
+            DrawFilledRectangle(Canvas, HeadPosition.X - 4, HeadPosition.Y + boxHeight, 3, boxHeight, FLinearColor(0,0,0,1));
+
+            // Fill
+            if (health > 70.0f)
+                DrawFilledRectangle(Canvas, HeadPosition.X - 4, HeadPosition.Y + boxHeight, 3, boxHeight * health / MaxHP, FLinearColor(0,1,0,1));
+            else if (health > 30.0f && health <= 70.0f)
+                DrawFilledRectangle(Canvas, HeadPosition.X - 4, HeadPosition.Y + boxHeight, 3, boxHeight * health / MaxHP, FLinearColor(1,1,0,1));
+            else if (health > 0.0f && health <= 30.0f)
+                DrawFilledRectangle(Canvas, HeadPosition.X - 4, HeadPosition.Y + boxHeight, 3, boxHeight * health / MaxHP, FLinearColor(1,0,0,1));
+            else if (health <= 0)
+                DrawFilledRectangle(Canvas, HeadPosition.X - 4, HeadPosition.Y + boxHeight, 3, boxHeight * KnockHealth / MaxHP, FLinearColor(1,0,0,1));
         }
     }
 }
