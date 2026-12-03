@@ -306,26 +306,6 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }
 
-FVector ReadBoneWorldPos(uintptr_t Actor, int Idx) {
-    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
-    if (!slide) return {};
-
-    // GetBoneName: (mesh, index) → uint64_t
-    auto fnGetBoneName = (uint64_t(*)(uintptr_t, int))
-        (slide + 0x5B0B400ULL);
-
-    // GetBonePos: (actor, uint64_t) → FVector  
-    auto fnGetBonePos = (FVector(*)(uintptr_t, uint64_t))
-        (slide + 0x2CB3FF4ULL);
-
-    uintptr_t Mesh = safe_read<uintptr_t>(Actor + 0x510);
-    if (!IsValidPtr(Mesh)) return {};
-
-    uint64_t Bone = fnGetBoneName(Mesh, Idx);
-    if (!Bone) return {};
-
-    return fnGetBonePos(Actor, Bone);
-}
 
 
 void DrawPlayerESP(UCanvas* Canvas) {
@@ -365,8 +345,8 @@ void DrawPlayerESP(UCanvas* Canvas) {
 
         if (isBot) totalBots++; else totalEnemies++;
 
-          FVector HeadBone = ReadBoneWorldPos((uintptr_t)Player, 6);
-      //  FVector HeadBone = Player->GetBonePos("Head", {});
+          
+        FVector HeadBone = Player->GetBonePos("Head", {});
         bool IsVisible = localPlayerController->LineOfSightTo(
             localPlayerController->PlayerCameraManager, HeadBone, true);
 
@@ -381,13 +361,10 @@ void DrawPlayerESP(UCanvas* Canvas) {
         int distanceX;
         if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
 
-        //FVector HeadPos = Player->GetBonePos("Head", {});
-       // FVector RootPos = Player->GetBonePos("Root", {});
-          FVector HeadPos = ReadBoneWorldPos((uintptr_t)Player, 6);
-          FVector RootPos = ReadBoneWorldPos((uintptr_t)Player, 0);
-        if (HeadPos.X == 0.0f && HeadPos.Y == 0.0f && HeadPos.Z == 0.0f) continue;
-        if (RootPos.X == 0.0f && RootPos.Y == 0.0f && RootPos.Z == 0.0f) continue;
-
+        FVector HeadPos = Player->GetBonePos("Head", {});
+        FVector RootPos = Player->GetBonePos("Root", {});
+          
+        
         FVector2D HeadPosition, RootPosition;
         if (!WorldToScreenBone(HeadPos, &HeadPosition) ||
             !WorldToScreenBone(RootPos, &RootPosition)) continue;
