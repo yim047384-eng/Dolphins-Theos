@@ -306,31 +306,40 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }
 
+// Tere IDA offsets
+constexpr uintptr_t GET_BONE_NAME_OFFSET = 0x1050B0400;
+constexpr uintptr_t GET_BONE_POS_OFFSET  = 0x102CB3FF4;
 
-// ==========================================
-// ===== GET BONE POS (OFFSET BASE) =========
-// ==========================================
+struct RawFName { int32_t ComparisonIndex, Number; };
 
-FVector ReadBoneWorldPos(uintptr_t actor, int boneIndex) {
-    if (!IsValidPtr(actor)) return {};
+FVector ReadBoneWorldPos(uintptr_t Actor, int Idx) {
+    if (!Actor) return FVector{0, 0, 0};
 
-    uintptr_t mesh = safe_read<uintptr_t>(actor + off::MESH);
-    if (!IsValidPtr(mesh)) return {};
+    uintptr_t Mesh = *(uintptr_t*)(Actor + 0x510); // Mesh check
+    if (!Mesh) return FVector{0, 0, 0};
 
-    // GetBoneName: (uint64_t* out, uintptr_t mesh, int index)
-    static auto fnBoneName = (uint64_t*(*)(uint64_t*, uintptr_t, int))
-        GetShadowTrackerAddr(0x105B0B400ULL);
+    // 1. Bone Name nikal (FName)
+    using FnGetName = void(*)(RawFName*, uintptr_t, int);
+    RawFName boneName = {0, 0};
+    reinterpret_cast<FnGetName>(GetShadowTrackerAddr(GET_BONE_NAME_OFFSET))(&boneName, Mesh, Idx);
 
-    // GetBonePos: (uintptr_t actor, uint64_t bone) → FVector
-    static auto fnBonePos = (FVector(*)(uintptr_t, uint64_t))
-        GetShadowTrackerAddr(0x102CB3FF4ULL);
+    if (boneName.ComparisonIndex == 0) return FVector{0, 0, 0};
 
-    uint64_t bone = 0;
-    fnBoneName(&bone, mesh, boneIndex);
-    if (!bone) return {};
+    // 2. Game ka GetBonePos call kar (Actor, FName, FVector)
+    using FnGetPos = FVector(*)(uintptr_t, uint64_t, FVector);
+    auto GetPosFn = reinterpret_cast<FnGetPos>(GetShadowTrackerAddr(GET_BONE_POS_OFFSET));
+    
+    uint64_t fnameRaw = *(uint64_t*)&boneName;
+    FVector result = GetPosFn(Actor, fnameRaw, FVector{0, 0, 0});
 
-    return fnBonePos(actor, bone);
+    // 3. Crash Shield (sirf safety ke liye, normally zaroorat nahi padegi)
+    if (isnan(result.X) || isnan(result.Y) || isnan(result.Z)) return FVector{0, 0, 0};
+    
+    return result;
 }
+
+
+
 
 void DrawPlayerESP(UCanvas* Canvas) {
     if (!Canvas || !localPlayer || !localPlayerController) return;
