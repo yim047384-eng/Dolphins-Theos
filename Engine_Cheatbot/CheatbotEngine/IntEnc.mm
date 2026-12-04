@@ -244,7 +244,7 @@ void DrawFilledRect(UCanvas* Canvas, FVector2D initial_pos, float w, float h, FL
 }
 */
 
-void DrawLineUI(UCanvas* Canvas, FString Text, FVector2D Pos, FLinearColor Color, FLinearColor OutlineColor, int FontSize, bool isCenter) {
+void DrawTextUI(UCanvas* Canvas, FString Text, FVector2D Pos, FLinearColor Color, FLinearColor OutlineColor, int FontSize, bool isCenter) {
     if (!Canvas || !Font) return;
     Font->LegacyFontSize = FontSize;
     using Fn = void (*)(UCanvas*, UFont*, FString, FVector2D, FLinearColor, float, FLinearColor, FVector2D, bool, bool, bool, FLinearColor);
@@ -259,7 +259,7 @@ void DrawTextSafe(UCanvas* Canvas, FString Text, FVector2D Pos, FLinearColor Col
     auto fn = reinterpret_cast<Fn>(GetShadowTrackerAddr(off::K2_DrawText_FN));
     fn(Canvas, Font, Text, Pos, Color, 1.0f, FLinearColor(0,0,0,0), FVector2D(0,0), true, true, true, FLinearColor(0,0,0,1));
 }
-void DrawLine(UCanvas* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
+void DrawLineUI(UCanvas* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
     using Fn = void (*)(UCanvas*, FVector2D, FVector2D, float, FLinearColor);
     auto fn = reinterpret_cast<Fn>(GetShadowTrackerAddr(off::K2_DrawLine_FN));
     fn(Canvas, {posFrom.X, posFrom.Y}, {posTo.X, posTo.Y}, Thickness, Color);
