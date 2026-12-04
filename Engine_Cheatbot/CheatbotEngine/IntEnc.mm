@@ -147,6 +147,8 @@ namespace off {
     constexpr uintptr_t DebugCanvas = 0x500;
     constexpr uintptr_t MyHUD = 0x540;
     constexpr uintptr_t PlayerCameraManager = 0x548;
+    constexpr uintptr_t K2_DrawText_FN = 0x10601EB1CULL;
+    constexpr uintptr_t K2_DrawLine_FN = 0x10601E894ULL;
 }
 
 static uintptr_t image_slide_by_name(const char* name) {
@@ -199,7 +201,7 @@ std::vector<AActor*> GetActors() {
     }
     return actors;
 }
-
+/*
 void DrawLine(UCanvas* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
     Canvas->K2_DrawLine({posFrom.X, posFrom.Y}, {posTo.X, posTo.Y}, Thickness, Color);
 }
@@ -240,8 +242,30 @@ void DrawFilledRect(UCanvas* Canvas, FVector2D initial_pos, float w, float h, FL
     for (float i = 0.f; i < h; i += 1.f)
     Canvas->K2_DrawLine(FVector2D(initial_pos.X, initial_pos.Y + i), FVector2D(initial_pos.X + w, initial_pos.Y + i), 1.f, Color);
 }
+*/
 
+void DrawLineUI(UCanvas* Canvas, FString Text, FVector2D Pos, FLinearColor Color, FLinearColor OutlineColor, int FontSize, bool isCenter) {
+    if (!Canvas || !Font) return;
+    Font->LegacyFontSize = FontSize;
+    using Fn = void (*)(UCanvas*, UFont*, FString, FVector2D, FLinearColor, float, FLinearColor, FVector2D, bool, bool, bool, FLinearColor);
+    auto fn = reinterpret_cast<Fn>(GetShadowTrackerAddr(off::K2_DrawText_FN));
+    fn(Canvas, Font, Text, Pos, Color, 1.f, {}, {}, isCenter, false, true, OutlineColor);
+    Font->LegacyFontSize = 13;
+}
+void DrawTextSafe(UCanvas* Canvas, FString Text, FVector2D Pos, FLinearColor Color, int size = 12) {
+    if (!Font || !Canvas) return;
+    Font->LegacyFontSize = size;
+    using Fn = void (*)(UCanvas*, UFont*, FString, FVector2D, FLinearColor, float, FLinearColor, FVector2D, bool, bool, bool, FLinearColor);
+    auto fn = reinterpret_cast<Fn>(GetShadowTrackerAddr(off::K2_DrawText_FN));
+    fn(Canvas, Font, Text, Pos, Color, 1.0f, FLinearColor(0,0,0,0), FVector2D(0,0), true, true, true, FLinearColor(0,0,0,1));
+}
+void DrawLine(UCanvas* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
+    using Fn = void (*)(UCanvas*, FVector2D, FVector2D, float, FLinearColor);
+    auto fn = reinterpret_cast<Fn>(GetShadowTrackerAddr(off::K2_DrawLine_FN));
+    fn(Canvas, {posFrom.X, posFrom.Y}, {posTo.X, posTo.Y}, Thickness, Color);
+}
 void *LoadFont() {
+    
     while (!Font) {
         Font = UObject::FindObject<UFont>(std::string("Font RobotoTiny.RobotoTiny"));
         sleep(1);
@@ -382,10 +406,10 @@ void DrawPlayerESP(UCanvas* Canvas) {
             !WorldToScreenBone(RootPos, &RootPosition)) continue;
 
         if (isLineEsp) {
-            DrawLine(Canvas, {(float)g_screenWidth / 2, 0}, {HeadPosition.X, HeadPosition.Y}, 2.0f, Color);
+            DrawLineUI(Canvas, {(float)g_screenWidth / 2, 0}, {HeadPosition.X, HeadPosition.Y}, 2.0f, Color);
         }
 
-        if (isLineEsp) {
+       /* if (isLineEsp) {
             float MaxHP      = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
             float health     = safe_read<float>((uintptr_t)Player + off::HEALTH);
             float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
@@ -400,7 +424,7 @@ void DrawPlayerESP(UCanvas* Canvas) {
                 DrawFilledRectangle(Canvas, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, FLinearColor(1,0,0,1));
             else if (health <= 0)
                 DrawFilledRectangle(Canvas, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * KnockHealth / MaxHP, FLinearColor(1,0,0,1));
-        }
+        }*/
     }
 }
 
