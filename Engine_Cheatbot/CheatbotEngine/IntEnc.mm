@@ -309,15 +309,15 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }
 
+
 FVector GetBonePosby(uintptr_t Actor, int Idx) {
     if (!IsValidPtr(Actor)) return {};
-
     auto P = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
     if (!P->Mesh) return {};
-
     FName BoneName = P->Mesh->GetBoneName(Idx);
-    return P->Mesh->GetSocketLocation(BoneName);
+    return P->GetBonePos(BoneName, {});  // socket nahi, direct bone
 }
+
 bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
     void **VTable = *(void ***)(object);
     if (!VTable) return false;
