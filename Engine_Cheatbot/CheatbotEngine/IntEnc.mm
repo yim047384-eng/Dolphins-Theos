@@ -254,20 +254,10 @@ struct Matrix {
 };
 
 Matrix GetMatrix() {
-    if (!localPlayerController) return Matrix{};
-    
-    // 1. MyHUD (Tera offset)
-    uintptr_t MyHUD = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::MyHUD); 
-    
-    if (MyHUD) {
-        // 2. DebugCanvas (Tera offset)
-        uintptr_t DebugCanvas = safe_read<uintptr_t>(MyHUD + off::DebugCanvas);
-        if (DebugCanvas) {
-            // 3. Direct Matrix read
-            return safe_read<Matrix>(DebugCanvas + 0x270);
-        }
-    }
-    return Matrix{};
+    static UCanvas* Canvas = nullptr;
+    if (!Canvas) Canvas = UObject::FindObject<UCanvas>("Canvas Transient.DebugCanvasObject");
+    if (!Canvas) return Matrix{};
+    return safe_read<Matrix>((uintptr_t)Canvas + 0x270);
 }
 
 bool WorldToScreenPlayer(FVector pos, FVector& screen, int* distance) {
@@ -323,8 +313,6 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
 bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
     void **VTable = *(void ***)(object);
     if (!VTable) return false;
-    
-    // Index 246 (1968 decimal / 8)
     return ((bool (*)(uintptr_t, uintptr_t, FVector, bool))(VTable[246]))(object, Actor, Pos, check);
 }
 void DrawPlayerESP(UCanvas* Canvas) {
