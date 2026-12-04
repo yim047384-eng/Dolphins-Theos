@@ -309,7 +309,15 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }
 
+FVector GetBonePosby(uintptr_t Actor, int Idx) {
+    if (!IsValidPtr(Actor)) return {};
 
+    auto P = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
+    if (!P->Mesh) return {};
+
+    FName BoneName = P->Mesh->GetBoneName(Idx);
+    return P->Mesh->GetSocketLocation(BoneName);
+}
 bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
     void **VTable = *(void ***)(object);
     if (!VTable) return false;
@@ -354,7 +362,9 @@ void DrawPlayerESP(UCanvas* Canvas) {
 
           
         // ESP ke andar:
-        FVector HeadBone = Player->GetBonePos("Head", {}); // SDK wala hi rahega
+      //  FVector HeadBone = Player->GetBonePos("Head", {}); // SDK wala hi rahega
+        // DrawPlayerESP mein:
+        FVector HeadBone = GetBonePosby((uintptr_t)Player, 6);
         uintptr_t CameraManager = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::PlayerCameraManager);
         if (!IsValidPtr(CameraManager)) continue; // Agar camera manager nahi hai toh skip karo
         bool IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
@@ -370,8 +380,10 @@ void DrawPlayerESP(UCanvas* Canvas) {
         int distanceX;
         if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
 
-        FVector HeadPos = Player->GetBonePos("Head", {});
-        FVector RootPos = Player->GetBonePos("Root", {});
+       // FVector HeadPos = Player->GetBonePos("Head", {});
+        //FVector RootPos = Player->GetBonePos("Root", {});
+        FVector HeadPos  = GetBonePosby((uintptr_t)Player, 6);
+        FVector RootPos  = GetBonePosby((uintptr_t)Player, 0);
           
         
         FVector2D HeadPosition, RootPosition;
