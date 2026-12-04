@@ -144,6 +144,9 @@ namespace off {
     constexpr uintptr_t MESH            = 0x510;
     constexpr uintptr_t BONE_ARRAY_DATA  = 0x0CE0;
     constexpr uintptr_t BONE_ARRAY_COUNT = 0x0CE8;
+    constexpr uintptr_t DebugCanvas = 0x500;
+    constexpr uintptr_t MyHUD = 0x540;
+    constexpr uintptr_t PlayerCameraManager = 0x548;
 }
 
 static uintptr_t image_slide_by_name(const char* name) {
@@ -251,10 +254,20 @@ struct Matrix {
 };
 
 Matrix GetMatrix() {
-    static UCanvas* Canvas = nullptr;
-    if (!Canvas) Canvas = UObject::FindObject<UCanvas>("Canvas Transient.DebugCanvasObject");
-    if (!Canvas) return Matrix{};
-    return safe_read<Matrix>((uintptr_t)Canvas + 0x270);
+    if (!localPlayerController) return Matrix{};
+    
+    // 1. MyHUD (Tera offset)
+    uintptr_t MyHUD = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::MyHUD); 
+    
+    if (MyHUD) {
+        // 2. DebugCanvas (Tera offset)
+        uintptr_t DebugCanvas = safe_read<uintptr_t>(MyHUD + off::DebugCanvas);
+        if (DebugCanvas) {
+            // 3. Direct Matrix read
+            return safe_read<Matrix>(DebugCanvas + 0x270);
+        }
+    }
+    return Matrix{};
 }
 
 bool WorldToScreenPlayer(FVector pos, FVector& screen, int* distance) {
@@ -307,7 +320,13 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
 }
 
 
-
+bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
+    void **VTable = *(void ***)(object);
+    if (!VTable) return false;
+    
+    // Index 246 (1968 decimal / 8)
+    return ((bool (*)(uintptr_t, uintptr_t, FVector, bool))(VTable[246]))(object, Actor, Pos, check);
+}
 void DrawPlayerESP(UCanvas* Canvas) {
     if (!Canvas || !localPlayer || !localPlayerController) return;
 
@@ -346,9 +365,10 @@ void DrawPlayerESP(UCanvas* Canvas) {
         if (isBot) totalBots++; else totalEnemies++;
 
           
-        FVector HeadBone = Player->GetBonePos("Head", {});
-        bool IsVisible = localPlayerController->LineOfSightTo(
-            localPlayerController->PlayerCameraManager, HeadBone, true);
+        // ESP ke andar:
+        FVector HeadBone = Player->GetBonePos("Head", {}); // SDK wala hi rahega
+        uintptr_t CameraManager = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::PlayerCameraManager);
+        bool IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
 
         FLinearColor Color;
         if (isBot && IsVisible)        Color = FLinearColor(0,1,0,1);
