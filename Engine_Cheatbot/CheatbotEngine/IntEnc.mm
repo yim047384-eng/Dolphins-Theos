@@ -356,6 +356,7 @@ void DrawPlayerESP(UCanvas* Canvas) {
         // ESP ke andar:
         FVector HeadBone = Player->GetBonePos("Head", {}); // SDK wala hi rahega
         uintptr_t CameraManager = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::PlayerCameraManager);
+        if (!IsValidPtr(CameraManager)) continue; // Agar camera manager nahi hai toh skip karo
         bool IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
 
         FLinearColor Color;
