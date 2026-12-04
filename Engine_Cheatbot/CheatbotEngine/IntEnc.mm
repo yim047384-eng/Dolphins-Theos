@@ -201,7 +201,7 @@ std::vector<AActor*> GetActors() {
     }
     return actors;
 }
-/*
+
 void DrawLine(UCanvas* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
     Canvas->K2_DrawLine({posFrom.X, posFrom.Y}, {posTo.X, posTo.Y}, Thickness, Color);
 }
@@ -242,30 +242,8 @@ void DrawFilledRect(UCanvas* Canvas, FVector2D initial_pos, float w, float h, FL
     for (float i = 0.f; i < h; i += 1.f)
     Canvas->K2_DrawLine(FVector2D(initial_pos.X, initial_pos.Y + i), FVector2D(initial_pos.X + w, initial_pos.Y + i), 1.f, Color);
 }
-*/
-
-void DrawTextUI(UCanvas* Canvas, FString Text, FVector2D Pos, FLinearColor Color, FLinearColor OutlineColor, int FontSize, bool isCenter) {
-    if (!Canvas || !Font) return;
-    Font->LegacyFontSize = FontSize;
-    using Fn = void(*)(UCanvas*, UFont*, FString, FVector2D, FLinearColor, float, FLinearColor, FVector2D, bool, bool, bool, FLinearColor);
-    reinterpret_cast<Fn>(GetShadowTrackerAddr(off::K2_DrawText_FN))
-        (Canvas, Font, Text, Pos, Color, 1.f, {}, {}, isCenter, false, true, OutlineColor);
-    Font->LegacyFontSize = 13;
-}
-void DrawTextSafe(UCanvas* Canvas, FString Text, FVector2D Pos, FLinearColor Color, int size = 12) {
-    if (!Font || !Canvas) return;
-    Font->LegacyFontSize = size;
-    using Fn = void(*)(UCanvas*, UFont*, FString, FVector2D, FLinearColor, float, FLinearColor, FVector2D, bool, bool, bool, FLinearColor);
-    reinterpret_cast<Fn>(GetShadowTrackerAddr(off::K2_DrawText_FN))
-    (Canvas, Font, Text, Pos, Color, 1.0f, FLinearColor(0,0,0,0), FVector2D(0,0), true, true, true, FLinearColor(0,0,0,1));
-}
 
 
-void DrawLineUI(UCanvas* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
-    using Fn = void(*)(UCanvas*, FVector2D, FVector2D, float, FLinearColor);
-    reinterpret_cast<Fn>(GetShadowTrackerAddr(off::K2_DrawLine_FN))
-        (Canvas, posFrom, posTo, Thickness, Color);
-}
 
 void *LoadFont() {
     while (!Font) {
@@ -335,7 +313,17 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }
 
-
+FVector GetBonePos(uintptr_t addr, int Idx, FVector Offset = {}) {
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (!slide) return {};
+    auto GetBonePos = (FVector(*)(uintptr_t, uint64_t , FVector)) (slide + 0x102CB3FF4ULL);
+    auto GetBoneName = (uint64_t (*)(uintptr_t, int)) (slide + 0x105B0B400ULL);
+    auto Mesh = *(uintptr_t *) ((uintptr_t)addr + 0x510);
+    if (Mesh) {
+        return GetBonePos(addr, GetBoneName(Mesh, Idx), Offset);
+    }
+    return {0, 0, 0};
+}
 
 bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
     void **VTable = *(void ***)(object);
@@ -381,8 +369,9 @@ void DrawPlayerESP(UCanvas* Canvas) {
 
           
         // ESP ke andar:
-        FVector HeadBone = Player->GetBonePos("Head", {}); // SDK wala hi rahega
-    
+        //FVector HeadBone = Player->GetBonePos("Head", {}); // SDK wala hi rahega
+        // DrawPlayerESP
+        FVector HeadBone  = GetBonePos((uintptr_t)Player, 6);
         uintptr_t CameraManager = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::PlayerCameraManager);
         if (!IsValidPtr(CameraManager)) continue; // Agar camera manager nahi hai toh skip karo
         bool IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
@@ -398,8 +387,10 @@ void DrawPlayerESP(UCanvas* Canvas) {
         int distanceX;
         if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
 
-        FVector HeadPos = Player->GetBonePos("Head", {});
-        FVector RootPos = Player->GetBonePos("Root", {});
+        //FVector HeadPos = Player->GetBonePos("Head", {});
+       // FVector RootPos = Player->GetBonePos("Root", {});
+        FVector HeadPos  = GetBonePos((uintptr_t)Player, 6);
+        FVector RootPos  = GetBonePos((uintptr_t)Player, 0);
         
           
         
@@ -408,7 +399,7 @@ void DrawPlayerESP(UCanvas* Canvas) {
             !WorldToScreenBone(RootPos, &RootPosition)) continue;
 
         if (isLineEsp) {
-            DrawLineUI(Canvas, {(float)g_screenWidth / 2, 0}, {HeadPosition.X, HeadPosition.Y}, 2.0f, Color);
+            DrawLine(Canvas, {(float)g_screenWidth / 2, 0}, {HeadPosition.X, HeadPosition.Y}, 2.0f, Color);
         }
 
        /* if (isLineEsp) {
