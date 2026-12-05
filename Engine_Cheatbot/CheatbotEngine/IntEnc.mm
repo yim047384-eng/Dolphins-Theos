@@ -655,10 +655,8 @@ void *botcheatxd() {
    FName::GNames = GetGNames();
    while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
    UObject::GUObjectArray = (FUObjectArray *) (CHEATBOTOWNER());
-    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
-    if (!slide) return {};
-    *(uintptr_t *) &K2_DrawLineUI = slide + 0x10601E894;
-    *(uintptr_t *) &K2_DrawTextUI = slide + 0x10601EB1C;
+    *(uintptr_t *) &K2_DrawLineUI = GetShadowTrackerSlide() + 0x10601E894;
+    *(uintptr_t *) &K2_DrawTextUI = GetShadowTrackerSlide() + 0x10601EB1C;
 }
 
 
