@@ -314,15 +314,23 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
 }
 
 FVector GetBonePos(uintptr_t addr, int Idx, FVector Offset = {}) {
+    if (!IsValidPtr(addr)) return {};
+
+    uintptr_t Mesh = safe_read<uintptr_t>(addr + 0x510);
+    if (!IsValidPtr(Mesh)) return {};
+
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
     if (!slide) return {};
-    auto GetBonePos = (FVector(*)(uintptr_t, uint64_t , FVector)) (slide + 0x102CB3FF4ULL);
-    auto GetBoneName = (uint64_t (*)(uintptr_t, int)) (slide + 0x105B0B400ULL);
-    auto Mesh = *(uintptr_t *) ((uintptr_t)addr + 0x510);
-    if (Mesh) {
-        return GetBonePos(addr, GetBoneName(Mesh, Idx), Offset);
-    }
-    return {0, 0, 0};
+
+    auto fnGetBoneName = (uint64_t(*)(uintptr_t, int))
+        (slide + 0x5B0B400ULL);
+    auto fnGetBonePos = (FVector(*)(uintptr_t, uint64_t, FVector))
+        (slide + 0x2CB3FF4ULL);
+
+    uint64_t bone = fnGetBoneName(Mesh, Idx);
+    if (!bone) return {};
+
+    return fnGetBonePos(addr, bone, Offset);
 }
 
 bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
