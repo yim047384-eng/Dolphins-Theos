@@ -323,9 +323,9 @@ FVector GetBonePos(uintptr_t addr, int Idx, FVector Offset = {}) {
     if (!slide) return {};
 
     auto fnGetBoneName = (uint64_t(*)(uintptr_t, int))
-        (slide + 0x5B0B400ULL);
+        (slide + 0x105B0B400ULL);
     auto fnGetBonePos = (FVector(*)(uintptr_t, uint64_t, FVector))
-        (slide + 0x2CB3FF4ULL);
+        (slide + 0x102CB3FF4ULL);
 
     uint64_t bone = fnGetBoneName(Mesh, Idx);
     if (!bone) return {};
