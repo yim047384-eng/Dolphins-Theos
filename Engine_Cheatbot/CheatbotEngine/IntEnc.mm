@@ -202,6 +202,22 @@ std::vector<AActor*> GetActors() {
     return actors;
 }
 
+
+void (*K2_DrawLineUI)(void* Canvas, FVector2D ScreenPositionA, FVector2D ScreenPositionB, float Thickness, FLinearColor RenderColor);
+void (*K2_DrawTextUI)(void* Canvas, void* RenderFont, const FString & Text, FVector2D ScreenPosition, FLinearColor RenderColor, float Kerning, FLinearColor ShadowColor, FVector2D ShadowOffset, bool bCentreX, bool bCentreY, bool bOutlined, FLinearColor OutlineColor);
+typedef unsigned char BYTE;
+typedef uint32_t UINT32;
+
+
+void DrawLine(void* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
+    K2_DrawLineUI(Canvas,{posFrom.X, posFrom.Y}, {posTo.X, posTo.Y}, Thickness, Color);
+}
+void DrawTextSafe(void* Canvas, FString Text, FVector2D Pos, FLinearColor Color, int size = 12) {
+    if (!Font || !Canvas) return;
+    Font->LegacyFontSize = size;
+    K2_DrawTextUI(Canvas,Font, Text, Pos, Color, 1.0f, FLinearColor(0,0,0,0), FVector2D(0,0), true, true, true, FLinearColor(0,0,0,1));
+}
+/*
 void DrawLine(UCanvas* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
     Canvas->K2_DrawLine({posFrom.X, posFrom.Y}, {posTo.X, posTo.Y}, Thickness, Color);
 }
@@ -244,6 +260,7 @@ void DrawFilledRect(UCanvas* Canvas, FVector2D initial_pos, float w, float h, FL
 }
 
 
+*/
 
 void *LoadFont() {
     while (!Font) {
@@ -338,7 +355,7 @@ bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
     if (!VTable) return false;
     return ((bool (*)(uintptr_t, uintptr_t, FVector, bool))(VTable[246]))(object, Actor, Pos, check);
 }
-void DrawPlayerESP(UCanvas* Canvas) {
+void DrawPlayerESP(void *Canvas) {
     if (!Canvas || !localPlayer || !localPlayerController) return;
 
     int totalEnemies = 0, totalBots = 0;
@@ -430,11 +447,11 @@ void DrawPlayerESP(UCanvas* Canvas) {
 }
 
 
-void DrawMSG(UCanvas* Canvas) {
+void DrawMSG(void* Canvas) {
     if (!Canvas || !Font) return;
 
-    g_screenWidth  = Canvas->SizeX;
-    g_screenHeight = Canvas->SizeY;
+    g_screenWidth  = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEX);
+    g_screenHeight = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEY);
 
     DrawTextSafe(Canvas, FString("@1hac134"),
                  FVector2D(g_screenWidth - 110.f, g_screenHeight - 45.f),
@@ -445,12 +462,12 @@ void DrawMSG(UCanvas* Canvas) {
 // ========== HOOKING =======================
 // ==========================================
 
-void* (*oriCheatbot)(UGameViewportClient* ViewportClient, UCanvas* Canvas);
+void* (*oriCheatbot)(void *ViewportClient, void *Canvas);
 
-void* hookCheatbot(UGameViewportClient* ViewportClient, UCanvas* Canvas) {
+void* hookCheatbot(void *ViewportClient, void *Canvas) {
     if (!Canvas) return nullptr;
-    g_screenWidth  = Canvas->SizeX;
-    g_screenHeight = Canvas->SizeY;
+    g_screenWidth  = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEX);
+    g_screenHeight = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEY);
 
     static bool loadFont = false;
     if (!loadFont) { LoadFont(); loadFont = true; }
@@ -638,6 +655,10 @@ void *botcheatxd() {
    FName::GNames = GetGNames();
    while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
    UObject::GUObjectArray = (FUObjectArray *) (CHEATBOTOWNER());
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (!slide) return {};
+    *(uintptr_t *) &K2_DrawLineUI = slide + 0x10601E894;
+    *(uintptr_t *) &K2_DrawTextUI = slide + 0x10601EB1C;
 }
 
 
