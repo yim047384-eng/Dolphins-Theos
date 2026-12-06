@@ -270,7 +270,7 @@ void *LoadFont() {
     return 0;
 }
 
-struct Matrix {
+/*struct Matrix {
     float m[4][4];
 };
 
@@ -328,7 +328,24 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
                + ViewMatrix.m[2][1] * Position.Z + ViewMatrix.m[3][1]) * ScreenW * SightY;
 
     return true;
+}*/
+
+bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (!slide) return false;
+
+    auto fnProject = (bool(*)(uintptr_t, FVector*, float*, int))
+        (slide + 0x105BE1F84ULL);
+
+    float out[2] = {0, 0};
+    bool result = fnProject(PlayerController, &WorldPos, out, 0);
+
+    ScreenPos.X = out[0];
+    ScreenPos.Y = out[1];
+
+    return result;
 }
+
 
 FVector GetBonePos(uintptr_t addr, int Idx, FVector Offset = {}) {
     if (!IsValidPtr(addr)) return {};
@@ -407,10 +424,11 @@ void DrawPlayerESP(void *Canvas) {
         else if (!isBot && !IsVisible) Color = FLinearColor(1,0,0,1);
         else                           Color = FLinearColor(1,1,1,1);
 
-        FVector PlayerPos = hisLoc;
+        /*FVector PlayerPos = hisLoc;
         FVector Screen;
         int distanceX;
-        if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
+        if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;*/
+        
 
         //FVector HeadPos = Player->GetBonePos("Head", {});
        // FVector RootPos = Player->GetBonePos("Root", {});
@@ -419,9 +437,13 @@ void DrawPlayerESP(void *Canvas) {
         
           
         
-        FVector2D HeadPosition, RootPosition;
+       /* FVector2D HeadPosition, RootPosition;
         if (!WorldToScreenBone(HeadPos, &HeadPosition) ||
-            !WorldToScreenBone(RootPos, &RootPosition)) continue;
+            !WorldToScreenBone(RootPos, &RootPosition)) continue;*/
+    FVector2D HeadPosition, RootPosition;
+if (!WorldToScreen((uintptr_t)localPlayerController, HeadPos, HeadPosition) ||
+    !WorldToScreen((uintptr_t)localPlayerController, RootPos, RootPosition))
+    continue;
 
         if (isLineEsp) {
             DrawLine(Canvas, {(float)g_screenWidth / 2, 0}, {HeadPosition.X, HeadPosition.Y}, 2.0f, Color);
