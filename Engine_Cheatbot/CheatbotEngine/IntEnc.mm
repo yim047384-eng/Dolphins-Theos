@@ -203,6 +203,25 @@ std::vector<AActor*> GetActors() {
 }
 
 
+void *LoadFont() {
+    while (!Font) {
+        static UEngine* GEngine = nullptr;
+        if (!GEngine) {
+            GEngine = UObject::FindObject<UEngine>("UAEGameEngine Transient.UAEGameEngine_1");
+            if (!GEngine) {
+                sleep(1);
+                continue;
+            }
+        }
+
+        // Engine ke fonts use kar (No glitch, No flicker)
+        Font = GEngine->SmallFont; 
+        
+        if (!Font) sleep(1);
+    }
+    return 0;
+}
+
 void (*K2_DrawLineUI)(void* Canvas, FVector2D ScreenPositionA, FVector2D ScreenPositionB, float Thickness, FLinearColor RenderColor);
 void (*K2_DrawTextUI)(void* Canvas, void* RenderFont, const FString & Text, FVector2D ScreenPosition, FLinearColor RenderColor, float Kerning, FLinearColor ShadowColor, FVector2D ShadowOffset, bool bCentreX, bool bCentreY, bool bOutlined, FLinearColor OutlineColor);
 typedef unsigned char BYTE;
@@ -216,6 +235,15 @@ void DrawTextSafe(void* Canvas, FString Text, FVector2D Pos, FLinearColor Color,
     if (!Font || !Canvas) return;
     Font->LegacyFontSize = size;
     K2_DrawTextUI(Canvas,Font, Text, Pos, Color, 1.0f, FLinearColor(0,0,0,0), FVector2D(0,0), true, true, true, FLinearColor(0,0,0,1));
+}
+
+void DrawFilledRectangle(void* Canvas, float X, float Y, float W, float H, FLinearColor Color) {
+    float startY = Y - H;
+    float endY   = Y;
+
+    for (float i = startY; i < endY; i += 1.f) {
+        K2_DrawLineUI(Canvas,FVector2D{ X - W, i }, FVector2D{ X, i }, 1.f, Color);
+    }
 }
 /*
 void DrawLine(UCanvas* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
@@ -262,13 +290,7 @@ void DrawFilledRect(UCanvas* Canvas, FVector2D initial_pos, float w, float h, FL
 
 */
 
-void *LoadFont() {
-    while (!Font) {
-        Font = UObject::FindObject<UFont>(std::string("Font RobotoTiny.RobotoTiny"));
-        sleep(1);
-    }
-    return 0;
-}
+
 
 /*struct Matrix {
     float m[4][4];
@@ -424,10 +446,17 @@ void DrawPlayerESP(void *Canvas) {
         else if (!isBot && !IsVisible) Color = FLinearColor(1,0,0,1);
         else                           Color = FLinearColor(1,1,1,1);
 
-        /*FVector PlayerPos = hisLoc;
-        FVector Screen;
-        int distanceX;
-        if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;*/
+        FVector PlayerPos = hisLoc;
+      
+        FVector2D PlayerScreen;
+        if (!WorldToScreen((uintptr_t)localPlayerController, PlayerPos, PlayerScreen)) continue;
+
+FVector2D TopScreen, BotScreen;
+WorldToScreen((uintptr_t)localPlayerController,
+    {PlayerPos.X, PlayerPos.Y, PlayerPos.Z + 85.f}, TopScreen);
+WorldToScreen((uintptr_t)localPlayerController,
+    {PlayerPos.X, PlayerPos.Y, PlayerPos.Z - 95.f}, BotScreen);
+float BoxHeight = BotScreen.Y - TopScreen.Y;
         
 
         //FVector HeadPos = Player->GetBonePos("Head", {});
@@ -448,6 +477,37 @@ if (!WorldToScreen((uintptr_t)localPlayerController, HeadPos, HeadPosition) ||
         if (isLineEsp) {
             DrawLine(Canvas, {(float)g_screenWidth / 2, 0}, {HeadPosition.X, HeadPosition.Y}, 2.0f, Color);
         }
+        if (isLineEsp) {
+    float MaxHP      = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
+    float health     = safe_read<float>((uintptr_t)Player + off::HEALTH);
+    float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
+
+    DrawFilledRectangle(Canvas,
+        PlayerScreen.X - (BoxHeight / 4) - 4,
+        (PlayerScreen.Y - 5) + (BoxHeight + 5),
+        3, (BoxHeight + 5), FLinearColor(0,0,0,1));
+
+    if (health > 70.0f)
+        DrawFilledRectangle(Canvas,
+            PlayerScreen.X - (BoxHeight / 4) - 4,
+            (PlayerScreen.Y - 5) + (BoxHeight + 5),
+            3, (BoxHeight + 5) * health / MaxHP, FLinearColor(0,1,0,1));
+    else if (health > 30.0f && health <= 70.0f)
+        DrawFilledRectangle(Canvas,
+            PlayerScreen.X - (BoxHeight / 4) - 4,
+            (PlayerScreen.Y - 5) + (BoxHeight + 5),
+            3, (BoxHeight + 5) * health / MaxHP, FLinearColor(1,1,0,1));
+    else if (health > 0.0f && health <= 30.0f)
+        DrawFilledRectangle(Canvas,
+            PlayerScreen.X - (BoxHeight / 4) - 4,
+            (PlayerScreen.Y - 5) + (BoxHeight + 5),
+            3, (BoxHeight + 5) * health / MaxHP, FLinearColor(1,0,0,1));
+    else if (health <= 0)
+        DrawFilledRectangle(Canvas,
+            PlayerScreen.X - (BoxHeight / 4) - 4,
+            (PlayerScreen.Y - 5) + (BoxHeight + 5),
+            3, (BoxHeight + 5) * KnockHealth / MaxHP, FLinearColor(1,0,0,1));
+}
 
        /* if (isLineEsp) {
             float MaxHP      = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
