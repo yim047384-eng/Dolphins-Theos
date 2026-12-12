@@ -352,6 +352,49 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }*/
 
+
+std::string getObjectName(uintptr_t addr) {
+    if (!IsValidPtr(addr)) return "";
+
+    int32_t idx = safe_read<int32_t>(addr + 0x18); // NamePrivate.ComparisonIndex
+
+    static std::map<int32_t, std::string> cache;
+    auto it = cache.find(idx);
+    if (it != cache.end()) return it->second;
+    uintptr_t GNames = ((uintptr_t ( *)())(GetShadowTrackerSlide() + 0x10491486C))();
+    if (!IsValidPtr(GNames)) return "";
+
+    uintptr_t chunk = safe_read<uintptr_t>((uintptr_t)GNames + (idx / 0x4000) * sizeof(uintptr_t));
+    if (!IsValidPtr(chunk)) return "";
+
+    uintptr_t entry = safe_read<uintptr_t>(chunk + (idx % 0x4000) * sizeof(uintptr_t));
+    if (!IsValidPtr(entry)) return "";
+
+    char AnsiName[1024] = {0};
+    memcpy(AnsiName, (void*)(entry + 0xC), sizeof(AnsiName) - 1); // 0xC confirmed
+
+    std::string result(AnsiName);
+    cache[idx] = result;
+    return result;
+}
+
+bool isObjectA(uintptr_t addr, const char* name) {
+    uintptr_t uclass = safe_read<uintptr_t>(addr + 0x10); // ClassPrivate confirmed
+    if (!IsValidPtr(uclass)) return false;
+
+    if (getObjectName(uclass) == name) return true;
+
+    uintptr_t super = safe_read<uintptr_t>(uclass + 0x30); // SuperStruct confirmed
+    while (IsValidPtr(super)) {
+        if (getObjectName(super) == name) return true;
+        super = safe_read<uintptr_t>(super + 0x30);
+    }
+    return false;
+}
+
+bool isObjectPlayer(uintptr_t addr) {
+    return isObjectA(addr, "STExtraPlayerCharacter");
+}
 bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
     if (!slide) return false;
@@ -409,9 +452,12 @@ void DrawPlayerESP(void *Canvas) {
     auto Actors = GetActors();
     for (auto& Actor : Actors) {
         if (!Actor || !IsValidPtr((uintptr_t)Actor)) continue;
-        if (!Actor->IsA(ASTExtraPlayerCharacter::StaticClass())) continue;
+        if (!isObjectPlayer((uintptr_t)Actor)) continue;
+         if (Actor == localPlayer) continue;
+         auto Player = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
+     //   if (!Actor->IsA(ASTExtraPlayerCharacter::StaticClass())) continue;
 
-        auto Player = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
+    //    auto Player = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
 
         uint32_t pKey  = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_PLAYERKEY);
         uint32_t pTeam = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_TEAMID);
@@ -456,11 +502,9 @@ WorldToScreen((uintptr_t)localPlayerController,
     {PlayerPos.X, PlayerPos.Y, PlayerPos.Z + 85.f}, TopScreen);
 WorldToScreen((uintptr_t)localPlayerController,
     {PlayerPos.X, PlayerPos.Y, PlayerPos.Z - 95.f}, BotScreen);
-float BoxHeight = BotScreen.Y - TopScreen.Y;
+        float BoxHeight = BotScreen.Y - TopScreen.Y;
         
 
-        //FVector HeadPos = Player->GetBonePos("Head", {});
-       // FVector RootPos = Player->GetBonePos("Root", {});
         FVector HeadPos  = GetBonePos((uintptr_t)Player, 6);
         FVector RootPos  = GetBonePos((uintptr_t)Player, 0);
         
@@ -734,8 +778,8 @@ void *botcheatxd() {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10* NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if(Cheatbotlp) { botcheatxd(); }
     });
-   FName::GNames = GetGNames();
-   while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
+//   FName::GNames = GetGNames();
+//   while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
    UObject::GUObjectArray = (FUObjectArray *) (CHEATBOTOWNER());
     *(uintptr_t *) &K2_DrawLineUI = GetShadowTrackerSlide() + 0x10601E894;
     *(uintptr_t *) &K2_DrawTextUI = GetShadowTrackerSlide() + 0x10601EB1C;
