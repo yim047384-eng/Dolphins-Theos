@@ -778,8 +778,8 @@ void *botcheatxd() {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10* NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if(Cheatbotlp) { botcheatxd(); }
     });
-//   FName::GNames = GetGNames();
-//   while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
+   FName::GNames = GetGNames();
+   while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
    UObject::GUObjectArray = (FUObjectArray *) (CHEATBOTOWNER());
     *(uintptr_t *) &K2_DrawLineUI = GetShadowTrackerSlide() + 0x10601E894;
     *(uintptr_t *) &K2_DrawTextUI = GetShadowTrackerSlide() + 0x10601EB1C;
