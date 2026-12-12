@@ -203,48 +203,7 @@ std::vector<AActor*> GetActors() {
 }
 
 
-void *LoadFont() {
-    while (!Font) {
-        static UEngine* GEngine = nullptr;
-        if (!GEngine) {
-            GEngine = UObject::FindObject<UEngine>("UAEGameEngine Transient.UAEGameEngine_1");
-            if (!GEngine) {
-                sleep(1);
-                continue;
-            }
-        }
 
-        // Engine ke fonts use kar (No glitch, No flicker)
-        Font = GEngine->SmallFont; 
-        
-        if (!Font) sleep(1);
-    }
-    return 0;
-}
-
-void (*K2_DrawLineUI)(void* Canvas, FVector2D ScreenPositionA, FVector2D ScreenPositionB, float Thickness, FLinearColor RenderColor);
-void (*K2_DrawTextUI)(void* Canvas, void* RenderFont, const FString & Text, FVector2D ScreenPosition, FLinearColor RenderColor, float Kerning, FLinearColor ShadowColor, FVector2D ShadowOffset, bool bCentreX, bool bCentreY, bool bOutlined, FLinearColor OutlineColor);
-typedef unsigned char BYTE;
-typedef uint32_t UINT32;
-
-
-void DrawLine(void* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
-    K2_DrawLineUI(Canvas,{posFrom.X, posFrom.Y}, {posTo.X, posTo.Y}, Thickness, Color);
-}
-void DrawTextSafe(void* Canvas, FString Text, FVector2D Pos, FLinearColor Color, int size = 12) {
-    if (!Font || !Canvas) return;
-    Font->LegacyFontSize = size;
-    K2_DrawTextUI(Canvas,Font, Text, Pos, Color, 1.0f, FLinearColor(0,0,0,0), FVector2D(0,0), true, true, true, FLinearColor(0,0,0,1));
-}
-
-void DrawFilledRectangle(void* Canvas, float X, float Y, float W, float H, FLinearColor Color) {
-    float startY = Y - H;
-    float endY   = Y;
-
-    for (float i = startY; i < endY; i += 1.f) {
-        K2_DrawLineUI(Canvas,FVector2D{ X - W, i }, FVector2D{ X, i }, 1.f, Color);
-    }
-}
 /*
 void DrawLine(UCanvas* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
     Canvas->K2_DrawLine({posFrom.X, posFrom.Y}, {posTo.X, posTo.Y}, Thickness, Color);
@@ -395,6 +354,70 @@ bool isObjectA(uintptr_t addr, const char* name) {
 bool isObjectPlayer(uintptr_t addr) {
     return isObjectA(addr, "STExtraPlayerCharacter");
 }
+
+template<typename T>
+T* FindObjectByName(const char* objectName) {
+    auto CheatBotObj = (FUObjectArray*)(CHEATBOTOWNER());
+    if (!CheatBotObj) return nullptr;
+
+    auto gobjects = CheatBotObj->ObjObjects;
+    for (int i = 0; i < gobjects.Num(); i++) {
+        auto obj = gobjects.GetByIndex(i);
+        if (!obj) continue;
+
+        std::string name = getObjectName((uintptr_t)obj);
+        if (name.find(objectName) != std::string::npos) {
+            return (T*)obj;
+        }
+    }
+    return nullptr;
+}
+
+
+void *LoadFont() {
+    while (!Font) {
+        static UEngine* GEngine = nullptr;
+        if (!GEngine) {
+            GEngine = FindObjectByName<UEngine>("UAEGameEngine_1");
+          //  GEngine = UObject::FindObject<UEngine>("UAEGameEngine Transient.UAEGameEngine_1");
+            if (!GEngine) {
+                sleep(1);
+                continue;
+            }
+        }
+
+        // Engine ke fonts use kar (No glitch, No flicker)
+        Font = GEngine->SmallFont; 
+        
+        if (!Font) sleep(1);
+    }
+    return 0;
+}
+
+void (*K2_DrawLineUI)(void* Canvas, FVector2D ScreenPositionA, FVector2D ScreenPositionB, float Thickness, FLinearColor RenderColor);
+void (*K2_DrawTextUI)(void* Canvas, void* RenderFont, const FString & Text, FVector2D ScreenPosition, FLinearColor RenderColor, float Kerning, FLinearColor ShadowColor, FVector2D ShadowOffset, bool bCentreX, bool bCentreY, bool bOutlined, FLinearColor OutlineColor);
+typedef unsigned char BYTE;
+typedef uint32_t UINT32;
+
+
+void DrawLine(void* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
+    K2_DrawLineUI(Canvas,{posFrom.X, posFrom.Y}, {posTo.X, posTo.Y}, Thickness, Color);
+}
+void DrawTextSafe(void* Canvas, FString Text, FVector2D Pos, FLinearColor Color, int size = 12) {
+    if (!Font || !Canvas) return;
+    Font->LegacyFontSize = size;
+    K2_DrawTextUI(Canvas,Font, Text, Pos, Color, 1.0f, FLinearColor(0,0,0,0), FVector2D(0,0), true, true, true, FLinearColor(0,0,0,1));
+}
+
+void DrawFilledRectangle(void* Canvas, float X, float Y, float W, float H, FLinearColor Color) {
+    float startY = Y - H;
+    float endY   = Y;
+
+    for (float i = startY; i < endY; i += 1.f) {
+        K2_DrawLineUI(Canvas,FVector2D{ X - W, i }, FVector2D{ X, i }, 1.f, Color);
+    }
+}
+
 bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
     if (!slide) return false;
@@ -635,6 +658,7 @@ void* hookCheatbot(void *ViewportClient, void *Canvas) {
     return oriCheatbot(ViewportClient, Canvas);
 }
 
+/*
 void *botcheatxd() {
     if (!Cheatbotlp) return 0;
 
@@ -662,8 +686,35 @@ void *botcheatxd() {
         }
     }
     return 0;
-}
+}*/
 
+void *botcheatxd() {
+    if (!Cheatbotlp) return 0;
+
+    static bool hooked = false;
+    if (hooked) return 0;
+
+    auto CheatBotObj = (FUObjectArray *)(CHEATBOTOWNER()); // yeh bhi fresh call hai, g_GObjectArray ki zaroorat nahi
+    if (!CheatBotObj) return 0;
+
+    auto gobjects = CheatBotObj->ObjObjects;
+    for (int i = 0; i < gobjects.Num(); i++) {
+        auto obj = gobjects.GetByIndex(i);
+        if (!obj) continue;
+
+        if (isObjectA((uintptr_t)obj, "GameViewportClient")) {
+            auto View = (UGameViewportClient *)obj;
+            auto vTable = (void**)(View->VTable);
+            if (vTable && vTable[134] != (void*)hookCheatbot) {
+                oriCheatbot = decltype(oriCheatbot)(vTable[134]);
+                vTable[134] = (void*)hookCheatbot;
+                hooked = true;
+                break;
+            }
+        }
+    }
+    return 0;
+}
 // ==========================================
 // ========== IMGUI MENU ====================
 // ==========================================
@@ -778,9 +829,10 @@ void *botcheatxd() {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10* NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if(Cheatbotlp) { botcheatxd(); }
     });
-   FName::GNames = GetGNames();
-   while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
+   //FName::GNames = GetGNames();
+//   while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
    UObject::GUObjectArray = (FUObjectArray *) (CHEATBOTOWNER());
+
     *(uintptr_t *) &K2_DrawLineUI = GetShadowTrackerSlide() + 0x10601E894;
     *(uintptr_t *) &K2_DrawTextUI = GetShadowTrackerSlide() + 0x10601EB1C;
 }
