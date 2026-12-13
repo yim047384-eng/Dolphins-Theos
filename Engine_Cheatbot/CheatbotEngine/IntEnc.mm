@@ -374,12 +374,12 @@ T* FindObjectByName(const char* objectName) {
 }
 
 
+
 void *LoadFont() {
     while (!Font) {
         static UEngine* GEngine = nullptr;
         if (!GEngine) {
-            GEngine = FindObjectByName<UEngine>("UAEGameEngine_1");
-           //  GEngine = UObject::FindObject<UEngine>("UAEGameEngine Transient.UAEGameEngine_1");
+             GEngine = UObject::FindObject<UEngine>("UAEGameEngine Transient.UAEGameEngine_1");
             if (!GEngine) {
                 sleep(1);
                 continue;
@@ -612,7 +612,6 @@ void DrawMSG(void* Canvas) {
 // ==========================================
 
 void* (*oriCheatbot)(void *ViewportClient, void *Canvas);
-
 void* hookCheatbot(void *ViewportClient, void *Canvas) {
     if (!Canvas) return nullptr;
     g_screenWidth  = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEX);
@@ -635,8 +634,8 @@ void* hookCheatbot(void *ViewportClient, void *Canvas) {
                     auto Actors = GetActors();
                     for (auto& Actor : Actors) {
                         if (!Actor || !IsValidPtr((uintptr_t)Actor)) continue;
-                        if (!Actor->IsA(ASTExtraPlayerCharacter::StaticClass())) continue;
-
+                        if (!isObjectPlayer((uintptr_t)Actor)) continue;
+                        if (Actor == localPlayer) continue;
                         auto P = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
                         if (!safe_read<USceneComponent*>((uintptr_t)P + off::PC_ROOTCOMPONENT)) continue;
 
