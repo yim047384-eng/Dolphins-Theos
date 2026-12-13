@@ -378,8 +378,8 @@ void *LoadFont() {
     while (!Font) {
         static UEngine* GEngine = nullptr;
         if (!GEngine) {
-          //  GEngine = FindObjectByName<UEngine>("UAEGameEngine_1");
-             GEngine = UObject::FindObject<UEngine>("UAEGameEngine Transient.UAEGameEngine_1");
+            GEngine = FindObjectByName<UEngine>("UAEGameEngine_1");
+           //  GEngine = UObject::FindObject<UEngine>("UAEGameEngine Transient.UAEGameEngine_1");
             if (!GEngine) {
                 sleep(1);
                 continue;
