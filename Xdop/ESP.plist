@@ -6,6 +6,7 @@
 	<dict>
 		<key>Bundles</key>
 		<array>
+            <string>com.pubg.imobile</string>
 			<string>vn.vng.pubgmobile</string>
 			<string>com.rekoo.pubgm</string>
 			<string>com.pubg.krmobile</string>
