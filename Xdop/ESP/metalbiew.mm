@@ -34,8 +34,8 @@
 NSString * bundle;
 uint64_t GUObjectArray;
 uint64_t GNameFun;
-#define gName 0x104C0F1E8
-#define gObject 0x10A288B80
+#define gName 0x10491486C
+#define gObject 0x109E108E8
 
 @interface metalbiew() < MTKViewDelegate >
   @property(nonatomic, strong) IBOutlet MTKView * mtkView;
@@ -681,7 +681,7 @@ int GWorldNum = 0;
 TUObjectArray gobjects;
 UWorld * GetFullWorld() {
   if (GWorldNum == 0) {
-    gobjects = UObject::GUObjectArray -> ObjObjects;
+    gobjects = UObject::GUObjectArray->ObjObjects;
     for (int i = 0; i < gobjects.Num(); i++)
       if (auto obj = gobjects.GetByIndex(i)) {
         if (obj -> IsA(UEngine::StaticClass())) {
@@ -726,7 +726,7 @@ std::vector < AActor * > getActors() {
   if (!World)
     return std::vector < AActor * > ();
 
-  auto PersistentLevel = World -> PersistentLevel;
+  auto PersistentLevel = World->PersistentLevel;
   if (!PersistentLevel)
     return std::vector < AActor * > ();
 
@@ -956,11 +956,11 @@ void DrawArrows(AHUD * hud, std::array < FVector2D, 39 > Loc, float thickness, F
 }
 
 void DrawFilledRectangle(AHUD * HUD, FVector2D Pos, float Width, float Height, FLinearColor Color) {
-  HUD -> DrawRect(Color, Pos.X, Pos.Y, Width, Height);
+  HUD->DrawRect(Color, Pos.X, Pos.Y, Width, Height);
 }
 
 void DrawLine(AHUD * HUD, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
-  HUD -> DrawLine(posFrom.X, posFrom.Y, posTo.X, posTo.Y, Color, Thickness);
+  HUD->DrawLine(posFrom.X, posFrom.Y, posTo.X, posTo.Y, Color, Thickness);
 }
 void Box4Line(AHUD * HUD, float thicc, int x, int y, int w, int h, FLinearColor color) {
   int iw = w / 4;
@@ -985,27 +985,27 @@ void Box4Line(AHUD * HUD, float thicc, int x, int y, int w, int h, FLinearColor 
 static UFont * robotoFont = 0, * robotoTinyFont = 0, * tslFont = 0;
 
 void DrawOutlinedText(AHUD * HUD, FString Text, FVector2D Pos, FLinearColor Color, FLinearColor OutlineColor, bool isCenter = false) {
-  UCanvas * Canvas = HUD -> Canvas;
-  Canvas -> K2_DrawText(robotoFont, Text, Pos, Color, 1.f, {}, {}, isCenter, isCenter, true, OutlineColor);
+  UCanvas * Canvas = HUD->Canvas;
+  Canvas->K2_DrawText(robotoFont, Text, Pos, Color, 1.f, {}, {}, isCenter, isCenter, true, OutlineColor);
 }
 
 void DrawText(AHUD * HUD, FString Text, FVector2D Pos, FLinearColor Color, bool isCenter = false) {
-  UCanvas * Canvas = HUD -> Canvas;
-  Canvas -> K2_DrawText(robotoFont, Text, Pos, Color, 1.f, {}, {}, isCenter, isCenter, false, {});
+  UCanvas * Canvas = HUD->Canvas;
+  Canvas->K2_DrawText(robotoFont, Text, Pos, Color, 1.f, {}, {}, isCenter, isCenter, false, {});
 }
 
 void DrawSmallOutlinedText(AHUD * HUD, FString Text, FVector2D Pos, FLinearColor Color, FLinearColor OutlineColor, bool isCenter = false) {
-  UCanvas * Canvas = HUD -> Canvas;
-  Canvas -> K2_DrawText(robotoTinyFont, Text, Pos, Color, 1.f, {}, {}, isCenter, isCenter, true, OutlineColor);
+  UCanvas * Canvas = HUD->Canvas;
+  Canvas->K2_DrawText(robotoTinyFont, Text, Pos, Color, 1.f, {}, {}, isCenter, isCenter, true, OutlineColor);
 }
 
 void DrawSmallText(AHUD * HUD, FString Text, FVector2D Pos, FLinearColor Color, bool isCenter = false) {
-  UCanvas * Canvas = HUD -> Canvas;
-  Canvas -> K2_DrawText(robotoTinyFont, Text, Pos, Color, 1.f, {}, {}, isCenter, isCenter, false, {});
+  UCanvas * Canvas = HUD->Canvas;
+  Canvas->K2_DrawText(robotoTinyFont, Text, Pos, Color, 1.f, {}, {}, isCenter, isCenter, false, {});
 }
 void DrawTextcan(AHUD * HUD, FString Text, FVector2D Pos, FLinearColor Color, FLinearColor OutlineColor, bool isCenter = true) {
-  UCanvas * Canvas = HUD -> Canvas;
-  Canvas -> K2_DrawText(tslFont, Text, Pos, Color, 1.f, {}, {}, isCenter, isCenter, true, OutlineColor);
+  UCanvas * Canvas = HUD->Canvas;
+  Canvas->K2_DrawText(tslFont, Text, Pos, Color, 1.f, {}, {}, isCenter, isCenter, true, OutlineColor);
 }
 void DrawCircle(AHUD * HUD, int x, int y, int radius, int numsides, FLinearColor OutlineColor) {
   float Step = M_PI * 2.0 / numsides;
@@ -2017,7 +2017,7 @@ void RenderESP(AHUD * HUD, int ScreenWidth, int ScreenHeight) {
                         0.4f
                       });
 
-                    } else if (Player -> TeamID == 7 || Player -> TeamID == 27 || Player -> TeamID == 37 || Player -> TeamID == 47 || Player -> TeamID == 57 || Player -> TeamID == 67 || Player -> TeamID == 77 || Player -> TeamID == 87 || Player -> TeamID == 97 || Player -> TeamID == 107 || Player -> TeamID == 117 || Player -> TeamID == 127 || Player -> TeamID == 137 || Player -> TeamID == 147 || Player -> TeamID == 157 || Player -> TeamID == 167 || Player -> TeamID == 177 || Player -> TeamID == 187 || Player -> TeamID == 197 || Player -> TeamID == 207 || Player -> TeamID == 217) {
+                    } else if (Player->TeamID == 7 || Player->TeamID == 27 || Player -> TeamID == 37 || Player -> TeamID == 47 || Player -> TeamID == 57 || Player -> TeamID == 67 || Player -> TeamID == 77 || Player -> TeamID == 87 || Player -> TeamID == 97 || Player -> TeamID == 107 || Player -> TeamID == 117 || Player -> TeamID == 127 || Player -> TeamID == 137 || Player -> TeamID == 147 || Player -> TeamID == 157 || Player -> TeamID == 167 || Player -> TeamID == 177 || Player -> TeamID == 187 || Player -> TeamID == 197 || Player -> TeamID == 207 || Player -> TeamID == 217) {
 
                       DrawFilledRectangle(HUD, {
                         HeadSc.X,
@@ -2174,12 +2174,12 @@ void RenderESP(AHUD * HUD, int ScreenWidth, int ScreenHeight) {
                       {
                         auto CurrentWeaponReplicated = (ASTExtraShootWeapon * ) WeaponManagerComponent -> CurrentWeaponReplicated;
                         if (CurrentWeaponReplicated) {
-                          auto WeaponId = (int) CurrentWeaponReplicated -> GetWeaponID();
+                          auto WeaponId = (int) CurrentWeaponReplicated->GetWeaponID();
                           if (WeaponId) {
 
                             std::wstring s;
-                            s += CurrentWeaponReplicated -> GetWeaponName().ToWString();
-                            robotoFont -> LegacyFontSize = 10.0f;
+                            s += CurrentWeaponReplicated->GetWeaponName().ToWString();
+                            robotoFont->LegacyFontSize = 10.0f;
                             DrawOutlinedText(HUD, FString(s), FVector2D(RootSc.X, (HeadSc.Y - 41)), FLinearColor(1.0, 0.4980392156862745, 0.0, 1.0), COLOR_BLACK, true);
                           }
                         }
@@ -2198,7 +2198,7 @@ void RenderESP(AHUD * HUD, int ScreenWidth, int ScreenHeight) {
                     if (Player -> bEnsure) {
                       Text = L"BOT";
                     } else {
-                      Text = std::to_wstring(Player -> TeamID) + L"  " + Player -> PlayerName.ToWString();
+                      Text = std::to_wstring(Player->TeamID) + L"  " + Player -> PlayerName.ToWString();
                     }
 
                     
@@ -2271,9 +2271,9 @@ void * hkProcessEvent(UObject * pObj, UFunction * pFunc, void * pArgs) {
       if (pHUD) {
         auto Params = (AHUD_ReceiveDrawHUD_Params * ) pArgs;
         if (Params) {
-          RenderESP(pHUD, Params -> SizeX, Params -> SizeY);
-          screenWidth = Params -> SizeX;
-          screenHeight = Params -> SizeY;
+          RenderESP(pHUD, Params->SizeX, Params -> SizeY);
+          screenWidth = Params->SizeX;
+          screenHeight = Params->SizeY;
         }
       }
     }
@@ -2284,14 +2284,14 @@ void * hkProcessEvent(UObject * pObj, UFunction * pFunc, void * pArgs) {
 void * RTL_language() {
 
   auto MAIN = (FUObjectArray * )(obbbbl());
-  auto gobjects = MAIN -> ObjObjects;
+  auto gobjects = MAIN->ObjObjects;
   for (int i = 0; i < gobjects.Num(); i++)
     if (auto obj = gobjects.GetByIndex(i)) {
 
       if (obj -> IsA(AHUD::StaticClass())) {
         auto HUD = (AHUD * ) obj;
         int its = 76;
-        auto VTable = (void ** ) HUD -> VTable;
+        auto VTable = (void ** ) HUD->VTable;
         if (VTable && (VTable[its] != hkProcessEvent)) {
           oProcessEvent = decltype(oProcessEvent)(VTable[its]);
           VTable[its] = (void * ) hkProcessEvent;
@@ -2300,7 +2300,7 @@ void * RTL_language() {
       if (obj -> IsA(ASTExtraPlayerController::StaticClass())) {
         auto HUD = (ASTExtraPlayerController * ) obj;
         int its = 76;
-        auto VTable = (void ** ) HUD -> VTable;
+        auto VTable = (void ** ) HUD->VTable;
         if (VTable && (VTable[its] != hkProcessEvent)) {
           oProcessEvent = decltype(oProcessEvent)(VTable[its]);
           VTable[its] = (void * ) hkProcessEvent;
