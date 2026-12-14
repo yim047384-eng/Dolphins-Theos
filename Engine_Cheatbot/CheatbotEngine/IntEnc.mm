@@ -311,7 +311,7 @@ bool WorldToScreenBone(FVector Position, FVector2D* Screen) {
     return true;
 }*/
 
-
+/*
 std::string getObjectName(uintptr_t addr) {
     if (!IsValidPtr(addr)) return "";
 
@@ -373,7 +373,102 @@ T* FindObjectByName(const char* objectName) {
     return nullptr;
 }
 
+*/
 
+// ==========================================
+// ===== Pure offset-based name system =======
+// ==========================================
+
+struct FNameSimple {
+    int32_t ComparisonIndex;
+    int32_t Number;
+};
+
+inline uintptr_t GetGnamePtr() {
+    uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
+    if (!IsValidPtr(fnAddr)) return 0;
+    using FnType = uintptr_t(*)();
+    auto fn = reinterpret_cast<FnType>(fnAddr);
+    return fn();
+}
+
+inline std::string vm_str(uintptr_t address, int max_len) {
+    if (!IsValidPtr(address)) return "";
+    std::vector<char> chars(max_len);
+    memcpy(chars.data(), (void*)address, max_len);
+    std::string str;
+    for (size_t i = 0; i < chars.size(); i++) {
+        if (chars[i] == '\0') break;
+        str.push_back(chars[i]);
+    }
+    return str;
+}
+
+inline std::string GetNameByID(uint32_t index) {
+    static std::map<uint32_t, std::string> cache;
+    auto it = cache.find(index);
+    if (it != cache.end()) return it->second;
+
+    uint32_t ChunkIndex = index / 16384;
+    uint32_t WithinChunkIndex = index % 16384;
+
+    uintptr_t UName = GetGnamePtr();
+    if (!IsValidPtr(UName)) return "";
+
+    uintptr_t chunkArray = safe_read<uintptr_t>(UName + ChunkIndex * sizeof(uintptr_t));
+    if (!IsValidPtr(chunkArray)) return "";
+
+    uintptr_t entry = safe_read<uintptr_t>(chunkArray + WithinChunkIndex * sizeof(uintptr_t));
+    if (!IsValidPtr(entry)) return "";
+
+    std::string name = vm_str(entry + 0xC, 0xFF);
+    cache[index] = name;
+    return name;
+}
+
+// object ka apna instance naam
+inline std::string GetFName(uintptr_t addr) {
+    if (!IsValidPtr(addr)) return "";
+    uint32_t id = safe_read<uint32_t>(addr + 0x18); // NamePrivate
+    if (id >= 2000000) return "";
+    return GetNameByID(id);
+}
+
+// class hierarchy walk — parent tak check karta hai
+inline bool isObjectA(uintptr_t addr, const char* className) {
+    if (!IsValidPtr(addr)) return false;
+    uintptr_t uclass = safe_read<uintptr_t>(addr + 0x10); // ClassPrivate
+
+    while (IsValidPtr(uclass)) {
+        std::string name = GetFName(uclass);
+        if (name.find(className) != std::string::npos) return true;
+        uclass = safe_read<uintptr_t>(uclass + 0x30); // SuperStruct
+    }
+    return false;
+}
+
+inline bool isObjectPlayer(uintptr_t addr) {
+    return isObjectA(addr, "STExtraPlayerCharacter");
+}
+
+
+template<typename T>
+T* FindObjectByName(const char* objectName) {
+    auto CheatBotObj = (FUObjectArray*)(CHEATBOTOWNER());
+    if (!CheatBotObj) return nullptr;
+
+    auto gobjects = CheatBotObj->ObjObjects;
+    for (int i = 0; i < gobjects.Num(); i++) {
+        auto obj = gobjects.GetByIndex(i);
+        if (!obj) continue;
+
+        std::string name = GetFName((uintptr_t)obj);
+        if (name.find(objectName) != std::string::npos) {
+            return (T*)obj;
+        }
+    }
+    return nullptr;
+}
 
 void *LoadFont() {
     while (!Font) {
