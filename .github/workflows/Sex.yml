@@ -1,0 +1,40 @@
+name: Build ESP Tweak
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+jobs:
+  build:
+    runs-on: macos-latest
+
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Install Theos
+        run: |
+          brew install ldid xz
+          git clone --recursive https://github.com/theos/theos.git $HOME/theos
+          echo "THEOS=$HOME/theos" >> $GITHUB_ENV
+
+      - name: Setup iOS SDK
+        run: |
+          cd $HOME/theos
+          git clone --depth 1 https://github.com/theos/sdks.git $HOME/theos/sdks
+          echo "THEOS_SDK=$HOME/theos/sdks/iPhoneOS16.5.sdk" >> $GITHUB_ENV
+
+      - name: Build Tweak in Xdop folder
+        run: |
+          # Directory change karke build run karna
+          cd Xdop
+          make package FINALPACKAGE=1 DEBUG=0
+
+      - name: Upload Dylib
+        uses: actions/upload-artifact@v4
+        with:
+          name: ESP-Dylib
+          # Dylib yahan milegi: Xdop/.theos/obj/ESP.dylib
+          path: Xdop/.theos/obj/ESP.dylib
+          retention-days: 7
