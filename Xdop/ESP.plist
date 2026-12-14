@@ -1,17 +1,11 @@
-<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0">
-<dict>
-	<key>Filter</key>
-	<dict>
-		<key>Bundles</key>
-		<array>
-            <string>com.pubg.imobile</string>
-			<string>vn.vng.pubgmobile</string>
-			<string>com.rekoo.pubgm</string>
-			<string>com.pubg.krmobile</string>
-			<string>com.tencent.ig</string>
-		</array>
-	</dict>
-</dict>
-</plist>
+{
+    Filter = {
+        Bundles = (
+            "com.pubg.imobile",
+            "com.tencent.ig",       // PUBG Mobile Global
+            "com.rekoo.pubgm",      // PUBG Mobile TW
+            "com.pubg.krmobile",    // PUBG Mobile KR
+            "com.vng.pubgmobile"    // PUBG Mobile VN
+        );
+    };
+}
