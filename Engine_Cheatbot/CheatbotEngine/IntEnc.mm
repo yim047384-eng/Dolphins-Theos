@@ -30,6 +30,7 @@
 #import <MetalKit/MetalKit.h>
 #import <AVFoundation/AVFoundation.h>
 #include <fstream>
+#include "Bypass.h"
 
 
 
