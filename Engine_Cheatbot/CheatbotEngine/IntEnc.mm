@@ -38,6 +38,7 @@ using namespace SDK;
 #define kWidth  [UIScreen mainScreen].bounds.size.width
 #define kHeight [UIScreen mainScreen].bounds.size.height
 
+
 // ==========================================
 // ========== GLOBAL VARIABLES ==============
 // ==========================================
