@@ -63,6 +63,10 @@ float density = 1.0f;
 // ==========================================
 // ========== TOUCHABLE MTKVIEW =============
 // ==========================================
+
+@class metalbiew;
+static metalbiew *g_menu;
+
 @interface TouchableMTKView : MTKView
 @end
 
@@ -124,7 +128,10 @@ float density = 1.0f;
 + (instancetype)sharedInstance;
 @end
 
+
 static metalbiew *g_menu = nil;
+
+
 
 // ==========================================
 // ========== HELPERS =======================
