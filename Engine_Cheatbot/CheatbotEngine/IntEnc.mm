@@ -1,5 +1,4 @@
-// IntEnc.mm — Full fixed: floating button + ImGui Metal overlay + ESP
-// (MobileDumper-7 pattern: hitTest sirf fab/menu area pe, baaki touch game ko)
+// IntEnc.mm — Proper fixed: ImGui Metal overlay + ESP + stable touch pass-through
 #import "JHCJDrawView.h"
 #import <CoreText/CoreText.h>
 #import <UIKit/UIKit.h>
@@ -61,16 +60,6 @@ float glWidth  = 0;
 float glHeight = 0;
 float density = 1.0f;
 
-// floating button (draggable)
-static CGPoint g_fabCenter = {60, 120};
-static CGFloat g_fabRadius = 26.0f;
-
-static inline bool pointInFab(CGPoint p) {
-    CGFloat dx = p.x - g_fabCenter.x;
-    CGFloat dy = p.y - g_fabCenter.y;
-    return (dx*dx + dy*dy) <= (g_fabRadius * g_fabRadius);
-}
-
 // ==========================================
 // ========== TOUCHABLE MTKVIEW =============
 // ==========================================
@@ -78,11 +67,50 @@ static inline bool pointInFab(CGPoint p) {
 @end
 
 @implementation TouchableMTKView
-- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    if (pointInFab(point)) return self;   // fab always touch le
-    if (MenDeal) return self;              // menu khula → ImGui touch le
-    return nil;                            // baaki touch game ko
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (event.allTouches.count >= 3) {
+        MenDeal = !MenDeal;
+        if (g_menu && g_menu.overlayWindow) {
+            g_menu.overlayWindow.userInteractionEnabled = MenDeal;
+        }
+        return;
+    }
+
+    if (MenDeal) {
+        UITouch *t = touches.anyObject;
+        CGPoint loc = [t locationInView:self];
+        ImGuiIO &io = ImGui::GetIO();
+        float scaleX = io.DisplaySize.x / self.bounds.size.width;
+        float scaleY = io.DisplaySize.y / self.bounds.size.height;
+        io.MousePos = ImVec2(loc.x * scaleX, loc.y * scaleY);
+        io.MouseDown[0] = YES;
+    }
 }
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) {
+        UITouch *t = touches.anyObject;
+        CGPoint loc = [t locationInView:self];
+        ImGuiIO &io = ImGui::GetIO();
+        float scaleX = io.DisplaySize.x / self.bounds.size.width;
+        float scaleY = io.DisplaySize.y / self.bounds.size.height;
+        io.MousePos = ImVec2(loc.x * scaleX, loc.y * scaleY);
+    }
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) {
+        ImGui::GetIO().MouseDown[0] = NO;
+    }
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) {
+        ImGui::GetIO().MouseDown[0] = NO;
+    }
+}
+
 @end
 
 // ==========================================
@@ -303,7 +331,7 @@ void *LoadFont() {
 }
 
 void (*K2_DrawLineUI)(void* Canvas, FVector2D ScreenPositionA, FVector2D ScreenPositionB, float Thickness, FLinearColor RenderColor);
-void (*K2_DrawTextUI)(void* Canvas, void* RenderFont, const FString & Text, FVector2D ScreenPosition, FLinearColor RenderColor, float Kerning, FLinearColor ShadowColor, FVector2D ShadowOffset, bool bCentreX, bool bCentreY, bool bOutlined, FLinearColor OutlineColor);
+void (*K2_DrawTextUI)(void* Canvas, void* RenderFont, const FString &Text, FVector2D ScreenPosition, FLinearColor RenderColor, float Kerning, FLinearColor ShadowColor, FVector2D ShadowOffset, bool bCentreX, bool bCentreY, bool bOutlined, FLinearColor OutlineColor);
 typedef unsigned char BYTE;
 typedef uint32_t UINT32;
 
@@ -550,10 +578,12 @@ void DrawESP(ImDrawList *draw) {
             });
             return;
         }
+
         UIWindow *ow = [[UIWindow alloc] initWithFrame:rootWin.bounds];
-        ow.windowLevel = UIWindowLevelNormal + 1;
+        ow.windowLevel = UIWindowLevelAlert + 1;
         ow.backgroundColor = [UIColor clearColor];
         ow.rootViewController = self;
+        ow.userInteractionEnabled = NO;          // default OFF → game UI works
         ow.hidden = NO;
         self.overlayWindow = ow;
     });
@@ -577,21 +607,15 @@ void DrawESP(ImDrawList *draw) {
         ImGui_ImplMetal_NewFrame(rpd);
         ImGui::NewFrame();
 
+        // ESP hamesha chalega
         ImDrawList *bg = ImGui::GetBackgroundDrawList();
         GetLocalPlayer();
         DrawESP(bg);
 
-        // floating button always visible
-        ImDrawList *fg = ImGui::GetForegroundDrawList();
-        ImVec2 fabCenter(g_fabCenter.x, g_fabCenter.y);
-        ImU32 fabColor = MenDeal ? IM_COL32(255, 80, 80, 230) : IM_COL32(60, 140, 255, 230);
-        fg->AddCircleFilled(fabCenter, g_fabRadius, fabColor);
-        fg->AddCircle(fabCenter, g_fabRadius, IM_COL32(255, 255, 255, 255), 32, 2.0f);
-        fg->AddText(NULL, 16.0f, ImVec2(fabCenter.x - 10, fabCenter.y - 8), IM_COL32_WHITE, "M");
-
+        // Menu sirf open hone par
         if (MenDeal) {
             ImGui::SetNextWindowSize(ImVec2(320, 320), ImGuiCond_FirstUseEver);
-            ImGui::Begin("IQ9999 MOD MENU", &MenDeal, ImGuiWindowFlags_NoCollapse);
+            ImGui::Begin("MOD MENU", &MenDeal, ImGuiWindowFlags_NoCollapse);
             ImGui::TextColored(ImVec4(1.0f, 0.2f, 0.2f, 1.0f), "BGMI iOS Internal");
             ImGui::Separator();
             ImGui::Checkbox("Line ESP", &isLineEsp);
@@ -602,6 +626,9 @@ void DrawESP(ImDrawList *draw) {
             ImGui::Separator();
             if (ImGui::Button("CLOSE", ImVec2(ImGui::GetWindowWidth() - 20, 32))) {
                 MenDeal = false;
+                if (self.overlayWindow) {
+                    self.overlayWindow.userInteractionEnabled = NO;
+                }
             }
             ImGui::End();
         }
@@ -617,46 +644,6 @@ void DrawESP(ImDrawList *draw) {
 }
 
 - (void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {}
-
-- (void)updateIOWithTouchEvent:(UIEvent *)event {
-    UITouch *anyTouch = event.allTouches.anyObject;
-    if (!anyTouch) return;
-    CGPoint loc = [anyTouch locationInView:self.view];
-    ImGuiIO &io = ImGui::GetIO();
-    float sx = io.DisplaySize.x / self.view.bounds.size.width;
-    float sy = io.DisplaySize.y / self.view.bounds.size.height;
-    io.MousePos = ImVec2(loc.x * sx, loc.y * sy);
-    BOOL hasActive = NO;
-    for (UITouch *t in event.allTouches) {
-        if (t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled) { hasActive = YES; break; }
-    }
-    io.MouseDown[0] = hasActive;
-}
-
-- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    UITouch *t = touches.anyObject;
-    CGPoint loc = [t locationInView:self.view];
-    if (pointInFab(loc)) {
-        MenDeal = !MenDeal;
-        return;
-    }
-    if (MenDeal) [self updateIOWithTouchEvent:event];
-}
-- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    UITouch *t = touches.anyObject;
-    CGPoint loc = [t locationInView:self.view];
-    if (!MenDeal && pointInFab(loc)) {
-        g_fabCenter = loc;
-        return;
-    }
-    if (MenDeal) [self updateIOWithTouchEvent:event];
-}
-- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    if (MenDeal) [self updateIOWithTouchEvent:event];
-}
-- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    if (MenDeal) [self updateIOWithTouchEvent:event];
-}
 
 @end
 
