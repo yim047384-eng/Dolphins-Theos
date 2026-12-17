@@ -1,4 +1,4 @@
-// IntEnc.mm — Fixed ImGui Metal overlay + ESP (all fixes applied)
+// IntEnc.mm — Full fixed: ImGui Metal overlay + ESP + touch pass-through
 #import "JHCJDrawView.h"
 #import <CoreText/CoreText.h>
 #import <UIKit/UIKit.h>
@@ -56,7 +56,6 @@ UFont *Font = 0;
 ASTExtraPlayerCharacter *localPlayer = 0;
 ASTExtraPlayerController *localPlayerController = 0;
 
-// for imgui.txt ESP
 float glWidth  = 0;
 float glHeight = 0;
 float density = 1.0f;
@@ -193,8 +192,6 @@ std::vector<AActor*> GetActors() {
 }
 
 // ---- name system ----
-struct FNameSimple { int32_t ComparisonIndex; int32_t Number; };
-
 inline uintptr_t GetGnamePtr() {
     uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
     if (!IsValidPtr(fnAddr)) return 0;
@@ -266,8 +263,8 @@ T* FindObjectByName(const char* objectName) {
     }
     return nullptr;
 }
-
-/*void *LoadFont() {
+/*
+void *LoadFont() {
     while (!Font) {
         static UEngine* GEngine = nullptr;
         if (!GEngine) {
@@ -299,8 +296,8 @@ void DrawFilledRectangle(void* Canvas, float X, float Y, float W, float H, FLine
     for (float i = startY; i < endY; i += 1.f) {
         K2_DrawLineUI(Canvas,FVector2D{ X - W, i }, FVector2D{ X, i }, 1.f, Color);
     }
-}*/
-
+}
+*/
 
 bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
@@ -326,7 +323,6 @@ FVector GetBonePos(uintptr_t addr, int Idx, FVector Offset = {}) {
     return fnGetBonePos(addr, bone, Offset);
 }
 
-// safety added: null / valid ptr check
 bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
     if (!IsValidPtr(object)) return false;
     void **VTable = *(void ***)(object);
@@ -355,19 +351,15 @@ void DrawText(ImDrawList *draw, const std::string &text, const FVector2D &positi
 void DrawTextWithBorder(ImDrawList *draw, const std::string &text, const FVector2D &position, ImU32 textColor, ImU32 borderColor, float fontSize)
 {
     float borderSize = 1.0f;
-
-    for (int x = -1; x <= 1; ++x)
-    {
-        for (int y = -1; y <= 1; ++y)
-        {
-            if (x == 0 && y == 0)
-                continue;
-
+    for (int x = -1; x <= 1; ++x) {
+        for (int y = -1; y <= 1; ++y) {
+            if (x == 0 && y == 0) continue;
             DrawText(draw, text, {position.X + x * borderSize, position.Y + y * borderSize}, borderColor, fontSize);
         }
     }
     DrawText(draw, text, position, textColor, fontSize);
 }
+
 void DrawFilledRectangle(ImDrawList *drawList, float X, float Y, float W, float H, ImU32 Color)
 {
     drawList->AddRectFilled(ImVec2(X, Y), ImVec2(X - W, Y - H), Color);
@@ -378,7 +370,6 @@ ImU32 Green = IM_COL32(0, 255, 0, 255);
 ImU32 Yellow = IM_COL32(255, 255, 0, 255);
 ImU32 Red = IM_COL32(255, 0, 0, 255);
 ImU32 Red2 = IM_COL32(255, 0, 0, 255);
-
 
 void GetLocalPlayer()
 {
@@ -407,9 +398,9 @@ void GetLocalPlayer()
     }
 }
 
-// ─── DrawESP — iOS version ────────────────────────────────────────────────
 void DrawESP(ImDrawList *draw) {
-    draw->AddText(NULL, ((float)density / 17.0f), {(float)glWidth / 150 + glWidth / 1.3f, 680}, IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
+    // font size fix: 13.0f fixed, no density formula
+    draw->AddText(NULL, 13.0f, ImVec2(glWidth / 150 + glWidth / 1.3f, 680), IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
 
     if (!localPlayer || !localPlayerController) return;
 
@@ -500,7 +491,7 @@ void DrawESP(ImDrawList *draw) {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::StyleColorsDark();
     io.Fonts->AddFontDefault();
-    io.Fonts->Build();                    // <-- fix 6
+    io.Fonts->Build();
     ImGui_ImplMetal_Init(_device);
     return self;
 }
@@ -516,9 +507,9 @@ void DrawESP(ImDrawList *draw) {
     v.paused = NO;
     v.enableSetNeedsDisplay = NO;
     v.preferredFramesPerSecond = 60;
-    v.framebufferOnly = NO;               // <-- fix 2
-    v.presentsWithTransaction = NO;       // <-- fix 2
-    v.autoResizeDrawable = YES;           // <-- fix 2
+    v.framebufferOnly = NO;
+    v.presentsWithTransaction = NO;
+    v.autoResizeDrawable = YES;
     self.view = v;
     self.mtkView = v;
 }
@@ -542,7 +533,7 @@ void DrawESP(ImDrawList *draw) {
         ow.rootViewController = self;
         ow.hidden = NO;
         self.overlayWindow = ow;
-        [ow makeKeyAndVisible];           // <-- fix 3
+        // makeKeyAndVisible NAHI — warna game ka touch block hoga
     });
 }
 
@@ -553,8 +544,7 @@ void DrawESP(ImDrawList *draw) {
     io.DisplayFramebufferScale = ImVec2(framebufferScale, framebufferScale);
     io.DeltaTime = 1 / float(view.preferredFramesPerSecond ?: 60);
 
-    // touch always enabled — 3-finger tap needs view to receive touches
-    view.userInteractionEnabled = YES;    // <-- fix 4
+    view.userInteractionEnabled = YES;
 
     glWidth  = view.bounds.size.width;
     glHeight = view.bounds.size.height;
@@ -591,7 +581,7 @@ void DrawESP(ImDrawList *draw) {
         ImGui::Render();
         ImGui_ImplMetal_RenderDrawData(ImGui::GetDrawData(), commandBuffer, enc);
         [enc endEncoding];
-        id<CAMetalDrawable> drawable = view.currentDrawable;   // <-- fix 7
+        id<CAMetalDrawable> drawable = view.currentDrawable;
         if (drawable)
             [commandBuffer presentDrawable:drawable];
     }
@@ -615,21 +605,50 @@ void DrawESP(ImDrawList *draw) {
     io.MouseDown[0] = hasActive;
 }
 
+// ==========================================
+// ========== TOUCH PASS-THROUGH FIX ========
+// ==========================================
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    // menu band hai to overlay touch na le — game ko pass ho
+    if (!MenDeal) {
+        // 3-finger tap ke liye allow karo
+        if (event.allTouches.count >= 3) return YES;
+        return NO;
+    }
+    // menu khula hai to sab touch ImGui ko
+    return [super pointInside:point withEvent:event];
+}
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (![self pointInside:point withEvent:event]) return nil;
+    return [super hitTest:point withEvent:event];
+}
+
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    if (event.allTouches.count >= 3) {     // <-- fix 5
+    if (event.allTouches.count >= 3) {
         MenDeal = !MenDeal;
         return;
     }
-    if (MenDeal) [self updateIOWithTouchEvent:event];
+    if (MenDeal) {
+        [self updateIOWithTouchEvent:event];
+        return;
+    }
+    [super touchesBegan:touches withEvent:event];
 }
+
 - (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     if (MenDeal) [self updateIOWithTouchEvent:event];
+    else [super touchesMoved:touches withEvent:event];
 }
+
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     if (MenDeal) [self updateIOWithTouchEvent:event];
+    else [super touchesCancelled:touches withEvent:event];
 }
+
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     if (MenDeal) [self updateIOWithTouchEvent:event];
+    else [super touchesEnded:touches withEvent:event];
 }
 
 @end
@@ -638,8 +657,8 @@ void DrawESP(ImDrawList *draw) {
 // ========== INITIALIZATION ================
 // ==========================================
 @implementation JHCJDrawView
+
 + (void)load {
-    // fix 1: sab kuch dispatch_after ke andar — main thread block nahi hoga
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         [[metalbiew sharedInstance] attachOverlay];
 
@@ -650,8 +669,8 @@ void DrawESP(ImDrawList *draw) {
         }
         UObject::GUObjectArray = (FUObjectArray *)(CHEATBOTOWNER());
 
-      //  *(uintptr_t *) &K2_DrawLineUI = GetShadowTrackerSlide() + 0x10601E894;
-      //  *(uintptr_t *) &K2_DrawTextUI = GetShadowTrackerSlide() + 0x10601EB1C;
+       // *(uintptr_t *) &K2_DrawLineUI = GetShadowTrackerSlide() + 0x10601E894;
+       // *(uintptr_t *) &K2_DrawTextUI = GetShadowTrackerSlide() + 0x10601EB1C;
     });
 }
 
