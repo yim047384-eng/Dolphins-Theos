@@ -1,4 +1,4 @@
-// IntEnc.mm — ImGui Metal overlay + ESP (DrawESP from imgui.txt) + UCanvas fallback
+// IntEnc.mm — Fixed ImGui Metal overlay + ESP (all fixes applied)
 #import "JHCJDrawView.h"
 #import <CoreText/CoreText.h>
 #import <UIKit/UIKit.h>
@@ -267,7 +267,7 @@ T* FindObjectByName(const char* objectName) {
     return nullptr;
 }
 
-void *LoadFont() {
+/*void *LoadFont() {
     while (!Font) {
         static UEngine* GEngine = nullptr;
         if (!GEngine) {
@@ -299,7 +299,8 @@ void DrawFilledRectangle(void* Canvas, float X, float Y, float W, float H, FLine
     for (float i = startY; i < endY; i += 1.f) {
         K2_DrawLineUI(Canvas,FVector2D{ X - W, i }, FVector2D{ X, i }, 1.f, Color);
     }
-}
+}*/
+
 
 bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
@@ -325,9 +326,12 @@ FVector GetBonePos(uintptr_t addr, int Idx, FVector Offset = {}) {
     return fnGetBonePos(addr, bone, Offset);
 }
 
+// safety added: null / valid ptr check
 bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
+    if (!IsValidPtr(object)) return false;
     void **VTable = *(void ***)(object);
     if (!VTable) return false;
+    if (!IsValidPtr((uintptr_t)VTable[246])) return false;
     return ((bool (*)(uintptr_t, uintptr_t, FVector, bool))(VTable[246]))(object, Actor, Pos, check);
 }
 
@@ -364,7 +368,7 @@ void DrawTextWithBorder(ImDrawList *draw, const std::string &text, const FVector
     }
     DrawText(draw, text, position, textColor, fontSize);
 }
- void DrawFilledRectangle(ImDrawList *drawList, float X, float Y, float W, float H, ImU32 Color)
+void DrawFilledRectangle(ImDrawList *drawList, float X, float Y, float W, float H, ImU32 Color)
 {
     drawList->AddRectFilled(ImVec2(X, Y), ImVec2(X - W, Y - H), Color);
 }
@@ -378,7 +382,7 @@ ImU32 Red2 = IM_COL32(255, 0, 0, 255);
 
 void GetLocalPlayer()
 {
-auto GWorld = GetFullWorld();
+    auto GWorld = GetFullWorld();
     if (GWorld) {
         auto NetDriver = safe_read<UNetDriver*>((uintptr_t)GWorld + off::UWORLD_NETDRIVER);
         if (NetDriver) {
@@ -403,11 +407,9 @@ auto GWorld = GetFullWorld();
     }
 }
 
-
 // ─── DrawESP — iOS version ────────────────────────────────────────────────
 void DrawESP(ImDrawList *draw) {
-    
-   draw->AddText(NULL, ((float)density / 17.0f), {(float)glWidth / 150 + glWidth / 1.3f, 680}, IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
+    draw->AddText(NULL, ((float)density / 17.0f), {(float)glWidth / 150 + glWidth / 1.3f, 680}, IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
 
     if (!localPlayer || !localPlayerController) return;
 
@@ -476,69 +478,6 @@ void DrawESP(ImDrawList *draw) {
     }
 }
 
-/*
-void* (*oriCheatbot)(void *ViewportClient, void *Canvas);
-void* hookCheatbot(void *ViewportClient, void *Canvas) {
-    if (!Canvas) return nullptr;
-    g_screenWidth  = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEX);
-    g_screenHeight = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEY);
-
-    static bool loadFont = false;
-    if (!loadFont) { LoadFont(); loadFont = true; }
-    if (!Font) return nullptr;
-
-    auto GWorld = GetFullWorld();
-    if (GWorld) {
-        auto NetDriver = safe_read<UNetDriver*>((uintptr_t)GWorld + off::UWORLD_NETDRIVER);
-        if (NetDriver) {
-            auto ServerConnection = safe_read<UNetConnection*>((uintptr_t)NetDriver + off::NETDRIVER_SERVERCONN);
-            if (ServerConnection) {
-                localPlayerController = safe_read<ASTExtraPlayerController*>((uintptr_t)ServerConnection + off::SERVERCONN_PLAYERCTRL);
-                if (localPlayerController) {
-                    auto Actors = GetActors();
-                    for (auto& Actor : Actors) {
-                        if (!Actor || !IsValidPtr((uintptr_t)Actor)) continue;
-                        if (!isObjectPlayer((uintptr_t)Actor)) continue;
-                        if (Actor == localPlayer) continue;
-                        auto P = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
-                        if (!safe_read<USceneComponent*>((uintptr_t)P + off::PC_ROOTCOMPONENT)) continue;
-                        uint32_t pKey = safe_read<uint32_t>((uintptr_t)P + off::CHAR_PLAYERKEY);
-                        uint32_t cKey = safe_read<uint32_t>((uintptr_t)localPlayerController + off::CTRL_PLAYERKEY);
-                        if (pKey == cKey) { localPlayer = P; break; }
-                    }
-                }
-            }
-        }
-    }
-
-    // optional: UCanvas ESP yahan chalao (agar chahiye)
-    return oriCheatbot(ViewportClient, Canvas);
-}
-
-void *botcheatxd() {
-    if (!Cheatbotlp) return 0;
-    static bool hooked = false;
-    if (hooked) return 0;
-    auto CheatBotObj = (FUObjectArray *)(CHEATBOTOWNER());
-    if (!CheatBotObj) return 0;
-    auto gobjects = CheatBotObj->ObjObjects;
-    for (int i = 0; i < gobjects.Num(); i++) {
-        auto obj = gobjects.GetByIndex(i);
-        if (!obj) continue;
-        if (isObjectA((uintptr_t)obj, "GameViewportClient")) {
-            auto View = (UGameViewportClient *)obj;
-            auto vTable = (void**)(View->VTable);
-            if (vTable && vTable[134] != (void*)hookCheatbot) {
-                oriCheatbot = decltype(oriCheatbot)(vTable[134]);
-                vTable[134] = (void*)hookCheatbot;
-                hooked = true;
-                break;
-            }
-        }
-    }
-    return 0;
-}*/
-
 // ==========================================
 // ========== IMGUI OVERLAY =================
 // ==========================================
@@ -561,6 +500,7 @@ void *botcheatxd() {
     ImGuiIO& io = ImGui::GetIO();
     ImGui::StyleColorsDark();
     io.Fonts->AddFontDefault();
+    io.Fonts->Build();                    // <-- fix 6
     ImGui_ImplMetal_Init(_device);
     return self;
 }
@@ -576,6 +516,9 @@ void *botcheatxd() {
     v.paused = NO;
     v.enableSetNeedsDisplay = NO;
     v.preferredFramesPerSecond = 60;
+    v.framebufferOnly = NO;               // <-- fix 2
+    v.presentsWithTransaction = NO;       // <-- fix 2
+    v.autoResizeDrawable = YES;           // <-- fix 2
     self.view = v;
     self.mtkView = v;
 }
@@ -599,6 +542,7 @@ void *botcheatxd() {
         ow.rootViewController = self;
         ow.hidden = NO;
         self.overlayWindow = ow;
+        [ow makeKeyAndVisible];           // <-- fix 3
     });
 }
 
@@ -609,10 +553,9 @@ void *botcheatxd() {
     io.DisplayFramebufferScale = ImVec2(framebufferScale, framebufferScale);
     io.DeltaTime = 1 / float(view.preferredFramesPerSecond ?: 60);
 
-    // touch pass-through: menu band ho to game touch le
-    view.userInteractionEnabled = MenDeal;
+    // touch always enabled — 3-finger tap needs view to receive touches
+    view.userInteractionEnabled = YES;    // <-- fix 4
 
-    // size globals for ESP
     glWidth  = view.bounds.size.width;
     glHeight = view.bounds.size.height;
     density  = framebufferScale;
@@ -624,12 +567,10 @@ void *botcheatxd() {
         ImGui_ImplMetal_NewFrame(rpd);
         ImGui::NewFrame();
 
-        // ─── ESP: background draw list pe (Android eglSwapBuffers jaisa) ───
         ImDrawList *bg = ImGui::GetBackgroundDrawList();
         GetLocalPlayer();
-        DrawESP(bg);   // tumhara imgui.txt wala function
+        DrawESP(bg);
 
-        // ─── Menu ───
         if (MenDeal) {
             ImGui::SetNextWindowSize(ImVec2(320, 320), ImGuiCond_FirstUseEver);
             ImGui::Begin("MOD MENU", &MenDeal, ImGuiWindowFlags_NoCollapse);
@@ -650,8 +591,9 @@ void *botcheatxd() {
         ImGui::Render();
         ImGui_ImplMetal_RenderDrawData(ImGui::GetDrawData(), commandBuffer, enc);
         [enc endEncoding];
-        if (view.currentDrawable)
-            [commandBuffer presentDrawable:view.currentDrawable];
+        id<CAMetalDrawable> drawable = view.currentDrawable;   // <-- fix 7
+        if (drawable)
+            [commandBuffer presentDrawable:drawable];
     }
     [commandBuffer commit];
 }
@@ -666,7 +608,6 @@ void *botcheatxd() {
     float scaleX = io.DisplaySize.x / self.view.bounds.size.width;
     float scaleY = io.DisplaySize.y / self.view.bounds.size.height;
     io.MousePos = ImVec2(loc.x * scaleX, loc.y * scaleY);
-  //  io.MousePos = ImVec2(loc.x, loc.y);
     BOOL hasActive = NO;
     for (UITouch *t in event.allTouches) {
         if (t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled) { hasActive = YES; break; }
@@ -675,12 +616,21 @@ void *botcheatxd() {
 }
 
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    [self updateIOWithTouchEvent:event];
-    if (event.allTouches.count >= 3) MenDeal = !MenDeal;
+    if (event.allTouches.count >= 3) {     // <-- fix 5
+        MenDeal = !MenDeal;
+        return;
+    }
+    if (MenDeal) [self updateIOWithTouchEvent:event];
 }
-- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { [self updateIOWithTouchEvent:event]; }
-- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { [self updateIOWithTouchEvent:event]; }
-- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { [self updateIOWithTouchEvent:event]; }
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) [self updateIOWithTouchEvent:event];
+}
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) [self updateIOWithTouchEvent:event];
+}
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) [self updateIOWithTouchEvent:event];
+}
 
 @end
 
@@ -688,19 +638,21 @@ void *botcheatxd() {
 // ========== INITIALIZATION ================
 // ==========================================
 @implementation JHCJDrawView
-
 + (void)load {
+    // fix 1: sab kuch dispatch_after ke andar — main thread block nahi hoga
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-       /* if (Cheatbotlp) { botcheatxd(); }*/
         [[metalbiew sharedInstance] attachOverlay];
+
+        FName::GNames = GetGNames();
+        while (!FName::GNames) {
+            FName::GNames = GetGNames();
+            [NSThread sleepForTimeInterval:1.0];
+        }
+        UObject::GUObjectArray = (FUObjectArray *)(CHEATBOTOWNER());
+
+      //  *(uintptr_t *) &K2_DrawLineUI = GetShadowTrackerSlide() + 0x10601E894;
+      //  *(uintptr_t *) &K2_DrawTextUI = GetShadowTrackerSlide() + 0x10601EB1C;
     });
-
-    FName::GNames = GetGNames();
-    while (!FName::GNames) { FName::GNames = GetGNames(); sleep(1); }
-    UObject::GUObjectArray = (FUObjectArray *)(CHEATBOTOWNER());
-
-    *(uintptr_t *) &K2_DrawLineUI = GetShadowTrackerSlide() + 0x10601E894;
-    *(uintptr_t *) &K2_DrawTextUI = GetShadowTrackerSlide() + 0x10601EB1C;
 }
 
 @end
