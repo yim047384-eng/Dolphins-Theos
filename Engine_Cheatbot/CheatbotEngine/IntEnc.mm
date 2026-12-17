@@ -1,4 +1,4 @@
-// IntEnc.mm — Full fixed: ImGui Metal overlay + ESP + touch pass-through
+// IntEnc.mm — Final fixed: ImGui Metal overlay + ESP + touch pass-through
 #import "JHCJDrawView.h"
 #import <CoreText/CoreText.h>
 #import <UIKit/UIKit.h>
@@ -61,10 +61,79 @@ float glHeight = 0;
 float density = 1.0f;
 
 // ==========================================
+// ========== TOUCHABLE MTKVIEW =============
+// ==========================================
+@interface TouchableMTKView : MTKView
+@property (nonatomic, assign) BOOL passThrough;
+@end
+
+@implementation TouchableMTKView
+
+- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
+    if (self.passThrough) {
+        if (event.allTouches.count >= 3) return YES;
+        return NO;
+    }
+    return YES;
+}
+
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (![self pointInside:point withEvent:event]) return nil;
+    return self;
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (event.allTouches.count >= 3) {
+        MenDeal = !MenDeal;
+        return;
+    }
+    if (MenDeal) {
+        UITouch *t = touches.anyObject;
+        CGPoint loc = [t locationInView:self];
+        ImGuiIO &io = ImGui::GetIO();
+        float scaleX = io.DisplaySize.x / self.bounds.size.width;
+        float scaleY = io.DisplaySize.y / self.bounds.size.height;
+        io.MousePos = ImVec2(loc.x * scaleX, loc.y * scaleY);
+        io.MouseDown[0] = YES;
+    }
+    [super touchesBegan:touches withEvent:event];
+}
+
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) {
+        UITouch *t = touches.anyObject;
+        CGPoint loc = [t locationInView:self];
+        ImGuiIO &io = ImGui::GetIO();
+        float scaleX = io.DisplaySize.x / self.bounds.size.width;
+        float scaleY = io.DisplaySize.y / self.bounds.size.height;
+        io.MousePos = ImVec2(loc.x * scaleX, loc.y * scaleY);
+    }
+    [super touchesMoved:touches withEvent:event];
+}
+
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) {
+        ImGuiIO &io = ImGui::GetIO();
+        io.MouseDown[0] = NO;
+    }
+    [super touchesEnded:touches withEvent:event];
+}
+
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) {
+        ImGuiIO &io = ImGui::GetIO();
+        io.MouseDown[0] = NO;
+    }
+    [super touchesCancelled:touches withEvent:event];
+}
+
+@end
+
+// ==========================================
 // ========== CLASS DECLARATION =============
 // ==========================================
 @interface metalbiew : UIViewController <MTKViewDelegate>
-@property (nonatomic, strong) MTKView *mtkView;
+@property (nonatomic, strong) TouchableMTKView *mtkView;
 @property (nonatomic, strong) id <MTLDevice> device;
 @property (nonatomic, strong) id <MTLCommandQueue> commandQueue;
 @property (nonatomic, strong) UIWindow *overlayWindow;
@@ -263,7 +332,7 @@ T* FindObjectByName(const char* objectName) {
     }
     return nullptr;
 }
-/*
+
 void *LoadFont() {
     while (!Font) {
         static UEngine* GEngine = nullptr;
@@ -297,7 +366,6 @@ void DrawFilledRectangle(void* Canvas, float X, float Y, float W, float H, FLine
         K2_DrawLineUI(Canvas,FVector2D{ X - W, i }, FVector2D{ X, i }, 1.f, Color);
     }
 }
-*/
 
 bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
@@ -399,7 +467,6 @@ void GetLocalPlayer()
 }
 
 void DrawESP(ImDrawList *draw) {
-    // font size fix: 13.0f fixed, no density formula
     draw->AddText(NULL, 13.0f, ImVec2(glWidth / 150 + glWidth / 1.3f, 680), IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
 
     if (!localPlayer || !localPlayerController) return;
@@ -497,7 +564,7 @@ void DrawESP(ImDrawList *draw) {
 }
 
 - (void)loadView {
-    MTKView *v = [[MTKView alloc] initWithFrame:CGRectMake(0, 0, kWidth, kHeight) device:self.device];
+    TouchableMTKView *v = [[TouchableMTKView alloc] initWithFrame:CGRectMake(0, 0, kWidth, kHeight) device:self.device];
     v.delegate = self;
     v.clearColor = MTLClearColorMake(0, 0, 0, 0);
     v.opaque = NO;
@@ -510,6 +577,7 @@ void DrawESP(ImDrawList *draw) {
     v.framebufferOnly = NO;
     v.presentsWithTransaction = NO;
     v.autoResizeDrawable = YES;
+    v.passThrough = YES;
     self.view = v;
     self.mtkView = v;
 }
@@ -533,7 +601,6 @@ void DrawESP(ImDrawList *draw) {
         ow.rootViewController = self;
         ow.hidden = NO;
         self.overlayWindow = ow;
-        // makeKeyAndVisible NAHI — warna game ka touch block hoga
     });
 }
 
@@ -544,7 +611,9 @@ void DrawESP(ImDrawList *draw) {
     io.DisplayFramebufferScale = ImVec2(framebufferScale, framebufferScale);
     io.DeltaTime = 1 / float(view.preferredFramesPerSecond ?: 60);
 
-    view.userInteractionEnabled = YES;
+    if ([view isKindOfClass:[TouchableMTKView class]]) {
+        ((TouchableMTKView *)view).passThrough = !MenDeal;
+    }
 
     glWidth  = view.bounds.size.width;
     glHeight = view.bounds.size.height;
@@ -589,67 +658,6 @@ void DrawESP(ImDrawList *draw) {
 }
 
 - (void)mtkView:(MTKView*)view drawableSizeWillChange:(CGSize)size {}
-
-- (void)updateIOWithTouchEvent:(UIEvent *)event {
-    UITouch *anyTouch = event.allTouches.anyObject;
-    if (!anyTouch) return;
-    CGPoint loc = [anyTouch locationInView:self.view];
-    ImGuiIO &io = ImGui::GetIO();
-    float scaleX = io.DisplaySize.x / self.view.bounds.size.width;
-    float scaleY = io.DisplaySize.y / self.view.bounds.size.height;
-    io.MousePos = ImVec2(loc.x * scaleX, loc.y * scaleY);
-    BOOL hasActive = NO;
-    for (UITouch *t in event.allTouches) {
-        if (t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled) { hasActive = YES; break; }
-    }
-    io.MouseDown[0] = hasActive;
-}
-
-// ==========================================
-// ========== TOUCH PASS-THROUGH FIX ========
-// ==========================================
-- (BOOL)pointInside:(CGPoint)point withEvent:(UIEvent *)event {
-    // menu band hai to overlay touch na le — game ko pass ho
-    if (!MenDeal) {
-        // 3-finger tap ke liye allow karo
-        if (event.allTouches.count >= 3) return YES;
-        return NO;
-    }
-    // menu khula hai to sab touch ImGui ko
-    return [super pointInside:point withEvent:event];
-}
-
-- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
-    if (![self pointInside:point withEvent:event]) return nil;
-    return [super hitTest:point withEvent:event];
-}
-
-- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    if (event.allTouches.count >= 3) {
-        MenDeal = !MenDeal;
-        return;
-    }
-    if (MenDeal) {
-        [self updateIOWithTouchEvent:event];
-        return;
-    }
-    [super touchesBegan:touches withEvent:event];
-}
-
-- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    if (MenDeal) [self updateIOWithTouchEvent:event];
-    else [super touchesMoved:touches withEvent:event];
-}
-
-- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    if (MenDeal) [self updateIOWithTouchEvent:event];
-    else [super touchesCancelled:touches withEvent:event];
-}
-
-- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    if (MenDeal) [self updateIOWithTouchEvent:event];
-    else [super touchesEnded:touches withEvent:event];
-}
 
 @end
 
