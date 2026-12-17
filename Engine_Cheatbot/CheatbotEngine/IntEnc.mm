@@ -264,6 +264,8 @@ T* FindObjectByName(const char* objectName) {
     return nullptr;
 }
 
+/*
+
 void *LoadFont() {
     while (!Font) {
         static UEngine* GEngine = nullptr;
@@ -296,7 +298,8 @@ void DrawFilledRectangle(void* Canvas, float X, float Y, float W, float H, FLine
     for (float i = startY; i < endY; i += 1.f) {
         K2_DrawLineUI(Canvas,FVector2D{ X - W, i }, FVector2D{ X, i }, 1.f, Color);
     }
-}
+}*/
+
 
 bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
@@ -637,8 +640,8 @@ void DrawESP(ImDrawList *draw) {
         }
         UObject::GUObjectArray = (FUObjectArray *)(CHEATBOTOWNER());
 
-        *(uintptr_t *) &K2_DrawLineUI = GetShadowTrackerSlide() + 0x10601E894;
-        *(uintptr_t *) &K2_DrawTextUI = GetShadowTrackerSlide() + 0x10601EB1C;
+      //  *(uintptr_t *) &K2_DrawLineUI = GetShadowTrackerSlide() + 0x10601E894;
+      //  *(uintptr_t *) &K2_DrawTextUI = GetShadowTrackerSlide() + 0x10601EB1C;
     });
 }
 
