@@ -1,4 +1,5 @@
-// IntEnc.mm — Final fixed (working source ke pattern se)
+// IntEnc.mm — Full fixed: floating button + ImGui Metal overlay + ESP
+// (MobileDumper-7 pattern: hitTest sirf fab/menu area pe, baaki touch game ko)
 #import "JHCJDrawView.h"
 #import <CoreText/CoreText.h>
 #import <UIKit/UIKit.h>
@@ -38,7 +39,6 @@ using namespace SDK;
 #define kWidth  [UIScreen mainScreen].bounds.size.width
 #define kHeight [UIScreen mainScreen].bounds.size.height
 
-
 // ==========================================
 // ========== GLOBAL VARIABLES ==============
 // ==========================================
@@ -61,11 +61,35 @@ float glWidth  = 0;
 float glHeight = 0;
 float density = 1.0f;
 
+// floating button (draggable)
+static CGPoint g_fabCenter = {60, 120};
+static CGFloat g_fabRadius = 26.0f;
+
+static inline bool pointInFab(CGPoint p) {
+    CGFloat dx = p.x - g_fabCenter.x;
+    CGFloat dy = p.y - g_fabCenter.y;
+    return (dx*dx + dy*dy) <= (g_fabRadius * g_fabRadius);
+}
+
+// ==========================================
+// ========== TOUCHABLE MTKVIEW =============
+// ==========================================
+@interface TouchableMTKView : MTKView
+@end
+
+@implementation TouchableMTKView
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (pointInFab(point)) return self;   // fab always touch le
+    if (MenDeal) return self;              // menu khula → ImGui touch le
+    return nil;                            // baaki touch game ko
+}
+@end
+
 // ==========================================
 // ========== CLASS DECLARATION =============
 // ==========================================
 @interface metalbiew : UIViewController <MTKViewDelegate>
-@property (nonatomic, strong) MTKView *mtkView;
+@property (nonatomic, strong) TouchableMTKView *mtkView;
 @property (nonatomic, strong) id <MTLDevice> device;
 @property (nonatomic, strong) id <MTLCommandQueue> commandQueue;
 @property (nonatomic, strong) UIWindow *overlayWindow;
@@ -265,8 +289,6 @@ T* FindObjectByName(const char* objectName) {
     return nullptr;
 }
 
-/*
-
 void *LoadFont() {
     while (!Font) {
         static UEngine* GEngine = nullptr;
@@ -299,8 +321,7 @@ void DrawFilledRectangle(void* Canvas, float X, float Y, float W, float H, FLine
     for (float i = startY; i < endY; i += 1.f) {
         K2_DrawLineUI(Canvas,FVector2D{ X - W, i }, FVector2D{ X, i }, 1.f, Color);
     }
-}*/
-
+}
 
 bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
@@ -499,7 +520,7 @@ void DrawESP(ImDrawList *draw) {
 }
 
 - (void)loadView {
-    MTKView *v = [[MTKView alloc] initWithFrame:CGRectMake(0, 0, kWidth, kHeight) device:self.device];
+    TouchableMTKView *v = [[TouchableMTKView alloc] initWithFrame:CGRectMake(0, 0, kWidth, kHeight) device:self.device];
     v.delegate = self;
     v.clearColor = MTLClearColorMake(0, 0, 0, 0);
     v.opaque = NO;
@@ -530,23 +551,12 @@ void DrawESP(ImDrawList *draw) {
             return;
         }
         UIWindow *ow = [[UIWindow alloc] initWithFrame:rootWin.bounds];
-        ow.windowLevel = UIWindowLevelAlert + 1;
+        ow.windowLevel = UIWindowLevelNormal + 1;
         ow.backgroundColor = [UIColor clearColor];
         ow.rootViewController = self;
         ow.hidden = NO;
         self.overlayWindow = ow;
-
-        // 3-finger tap — root window pe, game touch se independent
-        UITapGestureRecognizer *tap3 =
-            [[UITapGestureRecognizer alloc] initWithTarget:self action:@selector(onThreeFinger:)];
-        tap3.numberOfTouchesRequired = 3;
-        tap3.cancelsTouchesInView = NO;
-        [rootWin addGestureRecognizer:tap3];
     });
-}
-
-- (void)onThreeFinger:(UITapGestureRecognizer *)r {
-    MenDeal = !MenDeal;
 }
 
 - (void)drawInMTKView:(MTKView*)view {
@@ -555,9 +565,6 @@ void DrawESP(ImDrawList *draw) {
     CGFloat framebufferScale = view.window.screen.nativeScale ?: 1.0;
     io.DisplayFramebufferScale = ImVec2(framebufferScale, framebufferScale);
     io.DeltaTime = 1 / float(view.preferredFramesPerSecond ?: 60);
-
-    // working source ka exact pattern: userInteractionEnabled = MenDeal
-    [self.view setUserInteractionEnabled:MenDeal];
 
     glWidth  = view.bounds.size.width;
     glHeight = view.bounds.size.height;
@@ -573,6 +580,14 @@ void DrawESP(ImDrawList *draw) {
         ImDrawList *bg = ImGui::GetBackgroundDrawList();
         GetLocalPlayer();
         DrawESP(bg);
+
+        // floating button always visible
+        ImDrawList *fg = ImGui::GetForegroundDrawList();
+        ImVec2 fabCenter(g_fabCenter.x, g_fabCenter.y);
+        ImU32 fabColor = MenDeal ? IM_COL32(255, 80, 80, 230) : IM_COL32(60, 140, 255, 230);
+        fg->AddCircleFilled(fabCenter, g_fabRadius, fabColor);
+        fg->AddCircle(fabCenter, g_fabRadius, IM_COL32(255, 255, 255, 255), 32, 2.0f);
+        fg->AddText(NULL, 16.0f, ImVec2(fabCenter.x - 10, fabCenter.y - 8), IM_COL32_WHITE, "M");
 
         if (MenDeal) {
             ImGui::SetNextWindowSize(ImVec2(320, 320), ImGuiCond_FirstUseEver);
@@ -618,10 +633,30 @@ void DrawESP(ImDrawList *draw) {
     io.MouseDown[0] = hasActive;
 }
 
-- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { [self updateIOWithTouchEvent:event]; }
-- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { [self updateIOWithTouchEvent:event]; }
-- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { [self updateIOWithTouchEvent:event]; }
-- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event { [self updateIOWithTouchEvent:event]; }
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    UITouch *t = touches.anyObject;
+    CGPoint loc = [t locationInView:self.view];
+    if (pointInFab(loc)) {
+        MenDeal = !MenDeal;
+        return;
+    }
+    if (MenDeal) [self updateIOWithTouchEvent:event];
+}
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    UITouch *t = touches.anyObject;
+    CGPoint loc = [t locationInView:self.view];
+    if (!MenDeal && pointInFab(loc)) {
+        g_fabCenter = loc;
+        return;
+    }
+    if (MenDeal) [self updateIOWithTouchEvent:event];
+}
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) [self updateIOWithTouchEvent:event];
+}
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) [self updateIOWithTouchEvent:event];
+}
 
 @end
 
@@ -641,8 +676,8 @@ void DrawESP(ImDrawList *draw) {
         }
         UObject::GUObjectArray = (FUObjectArray *)(CHEATBOTOWNER());
 
-      //  *(uintptr_t *) &K2_DrawLineUI = GetShadowTrackerSlide() + 0x10601E894;
-      //  *(uintptr_t *) &K2_DrawTextUI = GetShadowTrackerSlide() + 0x10601EB1C;
+        *(uintptr_t *) &K2_DrawLineUI = GetShadowTrackerSlide() + 0x10601E894;
+        *(uintptr_t *) &K2_DrawTextUI = GetShadowTrackerSlide() + 0x10601EB1C;
     });
 }
 
