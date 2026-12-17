@@ -1,4 +1,4 @@
-// IntEnc.mm — Fixed ImGui overlay (non-JB / e-sign) + all ESP intact
+// IntEnc.mm — ImGui Metal overlay + ESP (DrawESP from imgui.txt) + UCanvas fallback
 #import "JHCJDrawView.h"
 #import <CoreText/CoreText.h>
 #import <UIKit/UIKit.h>
@@ -56,6 +56,11 @@ UFont *Font = 0;
 ASTExtraPlayerCharacter *localPlayer = 0;
 ASTExtraPlayerController *localPlayerController = 0;
 
+// for imgui.txt ESP
+float glWidth  = 0;
+float glHeight = 0;
+float density = 1.0f;
+
 // ==========================================
 // ========== CLASS DECLARATION =============
 // ==========================================
@@ -76,7 +81,6 @@ namespace {
     inline bool IsValidPtr(uintptr_t addr) {
         return addr > 0x100000000ULL && addr < 0x2000000000ULL;
     }
-
     inline uintptr_t GetShadowTrackerSlide() {
         static uintptr_t cachedSlide = 0;
         if (cachedSlide != 0) return cachedSlide;
@@ -91,7 +95,6 @@ namespace {
         cachedSlide = static_cast<uintptr_t>(_dyld_get_image_vmaddr_slide(0));
         return cachedSlide;
     }
-
     inline uintptr_t GetShadowTrackerAddr(uintptr_t offset) {
         return GetShadowTrackerSlide() + offset;
     }
@@ -246,7 +249,6 @@ inline bool isObjectA(uintptr_t addr, const char* className) {
     }
     return false;
 }
-
 inline bool isObjectPlayer(uintptr_t addr) {
     return isObjectA(addr, "STExtraPlayerCharacter");
 }
@@ -329,21 +331,98 @@ bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
     return ((bool (*)(uintptr_t, uintptr_t, FVector, bool))(VTable[246]))(object, Actor, Pos, check);
 }
 
-void DrawPlayerESP(void *Canvas) {
-    if (!Canvas || !localPlayer || !localPlayerController) return;
-    uint32_t lKey  = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_PLAYERKEY);
-    uint32_t lTeam = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_TEAMID);
-    auto myRoot = safe_read<uintptr_t>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
-    if (!IsValidPtr(myRoot)) return;
-    FVector myLoc = safe_read<FVector>(myRoot + off::SCENE_WORLDLOCATION);
+ImColor outlinecolor = IM_COL32(10, 10, 10, 255);
+
+void DrawBoxEnemy(ImDrawList *draw, ImVec2 X, ImVec2 Y, float thicc, float rounding, int color)
+{
+    draw->AddLine({X.x, X.y}, {Y.x, Y.y}, color, thicc);
+}
+
+void DrawLine(ImDrawList *draw, FVector2D origin, FVector2D dest, ImColor color, float thickness = 3.0f)
+{
+    draw->AddLine({origin.X, origin.Y}, {dest.X, dest.Y}, color, thickness);
+}
+
+void DrawText(ImDrawList *draw, const std::string &text, const FVector2D &position, ImU32 color, float fontSize)
+{
+    draw->AddText(NULL, fontSize, {position.X, position.Y}, color, text.c_str());
+}
+
+void DrawTextWithBorder(ImDrawList *draw, const std::string &text, const FVector2D &position, ImU32 textColor, ImU32 borderColor, float fontSize)
+{
+    float borderSize = 1.0f;
+
+    for (int x = -1; x <= 1; ++x)
+    {
+        for (int y = -1; y <= 1; ++y)
+        {
+            if (x == 0 && y == 0)
+                continue;
+
+            DrawText(draw, text, {position.X + x * borderSize, position.Y + y * borderSize}, borderColor, fontSize);
+        }
+    }
+    DrawText(draw, text, position, textColor, fontSize);
+}
+ void DrawFilledRectangle(ImDrawList *drawList, float X, float Y, float W, float H, ImU32 Color)
+{
+    drawList->AddRectFilled(ImVec2(X, Y), ImVec2(X - W, Y - H), Color);
+}
+
+ImU32 Black = IM_COL32(0, 0, 0, 255);
+ImU32 Green = IM_COL32(0, 255, 0, 255);
+ImU32 Yellow = IM_COL32(255, 255, 0, 255);
+ImU32 Red = IM_COL32(255, 0, 0, 255);
+ImU32 Red2 = IM_COL32(255, 0, 0, 255);
+
+
+void GetLocalPlayer()
+{
+auto GWorld = GetFullWorld();
+    if (GWorld) {
+        auto NetDriver = safe_read<UNetDriver*>((uintptr_t)GWorld + off::UWORLD_NETDRIVER);
+        if (NetDriver) {
+            auto ServerConnection = safe_read<UNetConnection*>((uintptr_t)NetDriver + off::NETDRIVER_SERVERCONN);
+            if (ServerConnection) {
+                localPlayerController = safe_read<ASTExtraPlayerController*>((uintptr_t)ServerConnection + off::SERVERCONN_PLAYERCTRL);
+                if (localPlayerController) {
+                    auto Actors = GetActors();
+                    for (auto& Actor : Actors) {
+                        if (!Actor || !IsValidPtr((uintptr_t)Actor)) continue;
+                        if (!isObjectPlayer((uintptr_t)Actor)) continue;
+                        if (Actor == localPlayer) continue;
+                        auto P = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
+                        if (!safe_read<USceneComponent*>((uintptr_t)P + off::PC_ROOTCOMPONENT)) continue;
+                        uint32_t pKey = safe_read<uint32_t>((uintptr_t)P + off::CHAR_PLAYERKEY);
+                        uint32_t cKey = safe_read<uint32_t>((uintptr_t)localPlayerController + off::CTRL_PLAYERKEY);
+                        if (pKey == cKey) { localPlayer = P; break; }
+                    }
+                }
+            }
+        }
+    }
+}
+
+
+// ─── DrawESP — iOS version ────────────────────────────────────────────────
+void DrawESP(ImDrawList *draw) {
+    
+   draw->AddText(NULL, ((float)density / 17.0f), {(float)glWidth / 150 + glWidth / 1.3f, 680}, IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
+
+    if (!localPlayer || !localPlayerController) return;
+
+    int totalEnemies = 0, totalBots = 0;
 
     auto Actors = GetActors();
-    for (auto& Actor : Actors) {
-        if (!Actor || !IsValidPtr((uintptr_t)Actor)) continue;
+    for (auto &Actor : Actors) {
+        if (!Actor) continue;
         if (!isObjectPlayer((uintptr_t)Actor)) continue;
-        if (Actor == localPlayer) continue;
-        auto Player = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
 
+        auto Player = (ASTExtraPlayerCharacter *)Actor;
+        if (Player == localPlayer) continue;
+
+        uint32_t lKey  = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_PLAYERKEY);
+        uint32_t lTeam = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_TEAMID);
         uint32_t pKey  = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_PLAYERKEY);
         uint32_t pTeam = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_TEAMID);
         bool dead   = safe_read<bool>((uintptr_t)Player + off::BDEAD);
@@ -354,74 +433,50 @@ void DrawPlayerESP(void *Canvas) {
 
         auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
         if (!IsValidPtr(hisRoot)) continue;
-
         FVector hisLoc = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
+        auto myRoot = safe_read<uintptr_t>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(myRoot)) continue;
+        FVector myLoc = safe_read<FVector>(myRoot + off::SCENE_WORLDLOCATION);
+
         float dx = hisLoc.X - myLoc.X, dy = hisLoc.Y - myLoc.Y, dz = hisLoc.Z - myLoc.Z;
         float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
         if (Distance > 500.f) continue;
 
-        FVector HeadBone  = GetBonePos((uintptr_t)Player, 6);
+        FVector HeadBone = GetBonePos((uintptr_t)Player, 6);
         uintptr_t CameraManager = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::PlayerCameraManager);
         if (!IsValidPtr(CameraManager)) continue;
         bool IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
 
-        FLinearColor Color;
-        if (isBot && IsVisible)        Color = FLinearColor(0,1,0,1);
-        else if (!isBot && IsVisible)  Color = FLinearColor(0,1,0,1);
-        else if (!isBot && !IsVisible) Color = FLinearColor(1,0,0,1);
-        else                           Color = FLinearColor(1,1,1,1);
+        ImU32 Color;
+        if (isBot && IsVisible)         Color = IM_COL32(0, 255, 0, 255);
+        else if (!isBot && IsVisible)   Color = IM_COL32(0, 255, 0, 255);
+        else if (!isBot && !IsVisible)  Color = IM_COL32(255, 0, 0, 255);
+        else                            Color = IM_COL32(255, 255, 255, 255);
 
-        FVector PlayerPos = hisLoc;
+        if (isBot) totalBots++; else totalEnemies++;
+
         FVector2D PlayerScreen;
-        if (!WorldToScreen((uintptr_t)localPlayerController, PlayerPos, PlayerScreen)) continue;
+        if (!WorldToScreen((uintptr_t)localPlayerController, hisLoc, PlayerScreen)) continue;
 
         FVector2D TopScreen, BotScreen;
-        WorldToScreen((uintptr_t)localPlayerController, {PlayerPos.X, PlayerPos.Y, PlayerPos.Z + 85.f}, TopScreen);
-        WorldToScreen((uintptr_t)localPlayerController, {PlayerPos.X, PlayerPos.Y, PlayerPos.Z - 95.f}, BotScreen);
+        WorldToScreen((uintptr_t)localPlayerController, {hisLoc.X, hisLoc.Y, hisLoc.Z + 85.f}, TopScreen);
+        WorldToScreen((uintptr_t)localPlayerController, {hisLoc.X, hisLoc.Y, hisLoc.Z - 95.f}, BotScreen);
         float BoxHeight = BotScreen.Y - TopScreen.Y;
 
-        FVector HeadPos  = GetBonePos((uintptr_t)Player, 6);
-        FVector RootPos  = GetBonePos((uintptr_t)Player, 0);
+        FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
+        FVector RootPos = GetBonePos((uintptr_t)Player, 0);
         FVector2D HeadPosition, RootPosition;
         if (!WorldToScreen((uintptr_t)localPlayerController, HeadPos, HeadPosition) ||
             !WorldToScreen((uintptr_t)localPlayerController, RootPos, RootPosition))
             continue;
 
         if (isLineEsp) {
-            DrawLine(Canvas, {(float)g_screenWidth / 2, 0}, {HeadPosition.X, HeadPosition.Y}, 2.0f, Color);
-        }
-        if (isHpBarEsp) {
-            float MaxHP      = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
-            float health     = safe_read<float>((uintptr_t)Player + off::HEALTH);
-            float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
-            DrawFilledRectangle(Canvas,
-                PlayerScreen.X - (BoxHeight / 4) - 4,
-                (PlayerScreen.Y - 5) + (BoxHeight + 5),
-                3, (BoxHeight + 5), FLinearColor(0,0,0,1));
-            if (health > 70.0f)
-                DrawFilledRectangle(Canvas, PlayerScreen.X - (BoxHeight / 4) - 4, (PlayerScreen.Y - 5) + (BoxHeight + 5), 3, (BoxHeight + 5) * health / MaxHP, FLinearColor(0,1,0,1));
-            else if (health > 30.0f && health <= 70.0f)
-                DrawFilledRectangle(Canvas, PlayerScreen.X - (BoxHeight / 4) - 4, (PlayerScreen.Y - 5) + (BoxHeight + 5), 3, (BoxHeight + 5) * health / MaxHP, FLinearColor(1,1,0,1));
-            else if (health > 0.0f && health <= 30.0f)
-                DrawFilledRectangle(Canvas, PlayerScreen.X - (BoxHeight / 4) - 4, (PlayerScreen.Y - 5) + (BoxHeight + 5), 3, (BoxHeight + 5) * health / MaxHP, FLinearColor(1,0,0,1));
-            else if (health <= 0)
-                DrawFilledRectangle(Canvas, PlayerScreen.X - (BoxHeight / 4) - 4, (PlayerScreen.Y - 5) + (BoxHeight + 5), 3, (BoxHeight + 5) * KnockHealth / MaxHP, FLinearColor(1,0,0,1));
+            draw->AddLine(ImVec2(glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
         }
     }
 }
 
-void DrawMSG(void* Canvas) {
-    if (!Canvas || !Font) return;
-    g_screenWidth  = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEX);
-    g_screenHeight = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEY);
-    DrawTextSafe(Canvas, FString("@1hac134"),
-                 FVector2D(g_screenWidth - 110.f, g_screenHeight - 45.f),
-                 FLinearColor(1.0f, 0.15f, 0.15f, 0.9f), 16);
-}
-
-// ==========================================
-// ========== HOOKING =======================
-// ==========================================
+/*
 void* (*oriCheatbot)(void *ViewportClient, void *Canvas);
 void* hookCheatbot(void *ViewportClient, void *Canvas) {
     if (!Canvas) return nullptr;
@@ -456,8 +511,7 @@ void* hookCheatbot(void *ViewportClient, void *Canvas) {
         }
     }
 
-    DrawMSG(Canvas);
-    DrawPlayerESP(Canvas);
+    // optional: UCanvas ESP yahan chalao (agar chahiye)
     return oriCheatbot(ViewportClient, Canvas);
 }
 
@@ -483,7 +537,7 @@ void *botcheatxd() {
         }
     }
     return 0;
-}
+}*/
 
 // ==========================================
 // ========== IMGUI OVERLAY =================
@@ -506,8 +560,6 @@ void *botcheatxd() {
     ImGui::CreateContext();
     ImGuiIO& io = ImGui::GetIO();
     ImGui::StyleColorsDark();
-
-    // built-in font — no ttf file needed
     io.Fonts->AddFontDefault();
     ImGui_ImplMetal_Init(_device);
     return self;
@@ -528,10 +580,6 @@ void *botcheatxd() {
     self.mtkView = v;
 }
 
-- (void)viewDidLoad {
-    [super viewDidLoad];
-}
-
 - (void)attachOverlay {
     dispatch_async(dispatch_get_main_queue(), ^{
         UIWindow *rootWin = nil;
@@ -539,8 +587,12 @@ void *botcheatxd() {
             if (w.isKeyWindow) { rootWin = w; break; }
         }
         if (!rootWin) rootWin = UIApplication.sharedApplication.windows.firstObject;
-        if (!rootWin) return;
-
+        if (!rootWin) {
+            dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+                [self attachOverlay];
+            });
+            return;
+        }
         UIWindow *ow = [[UIWindow alloc] initWithFrame:rootWin.bounds];
         ow.windowLevel = UIWindowLevelAlert + 1;
         ow.backgroundColor = [UIColor clearColor];
@@ -557,6 +609,14 @@ void *botcheatxd() {
     io.DisplayFramebufferScale = ImVec2(framebufferScale, framebufferScale);
     io.DeltaTime = 1 / float(view.preferredFramesPerSecond ?: 60);
 
+    // touch pass-through: menu band ho to game touch le
+    view.userInteractionEnabled = MenDeal;
+
+    // size globals for ESP
+    glWidth  = view.bounds.size.width;
+    glHeight = view.bounds.size.height;
+    density  = framebufferScale;
+
     id<MTLCommandBuffer> commandBuffer = [self.commandQueue commandBuffer];
     MTLRenderPassDescriptor* rpd = view.currentRenderPassDescriptor;
     if (rpd != nil) {
@@ -564,6 +624,12 @@ void *botcheatxd() {
         ImGui_ImplMetal_NewFrame(rpd);
         ImGui::NewFrame();
 
+        // ─── ESP: background draw list pe (Android eglSwapBuffers jaisa) ───
+        ImDrawList *bg = ImGui::GetBackgroundDrawList();
+        GetLocalPlayer();
+        DrawESP(bg);   // tumhara imgui.txt wala function
+
+        // ─── Menu ───
         if (MenDeal) {
             ImGui::SetNextWindowSize(ImVec2(320, 320), ImGuiCond_FirstUseEver);
             ImGui::Begin("MOD MENU", &MenDeal, ImGuiWindowFlags_NoCollapse);
@@ -597,7 +663,10 @@ void *botcheatxd() {
     if (!anyTouch) return;
     CGPoint loc = [anyTouch locationInView:self.view];
     ImGuiIO &io = ImGui::GetIO();
-    io.MousePos = ImVec2(loc.x, loc.y);
+    float scaleX = io.DisplaySize.x / self.view.bounds.size.width;
+    float scaleY = io.DisplaySize.y / self.view.bounds.size.height;
+    io.MousePos = ImVec2(loc.x * scaleX, loc.y * scaleY);
+  //  io.MousePos = ImVec2(loc.x, loc.y);
     BOOL hasActive = NO;
     for (UITouch *t in event.allTouches) {
         if (t.phase != UITouchPhaseEnded && t.phase != UITouchPhaseCancelled) { hasActive = YES; break; }
@@ -623,7 +692,6 @@ void *botcheatxd() {
 + (void)load {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(10 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
         if (Cheatbotlp) { botcheatxd(); }
-        // attach ImGui overlay after game window ready
         [[metalbiew sharedInstance] attachOverlay];
     });
 
