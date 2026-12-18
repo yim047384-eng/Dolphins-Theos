@@ -60,26 +60,37 @@ float glWidth  = 0;
 float glHeight = 0;
 float density = 1.0f;
 
+@class TouchableMTKView;
+
+// ==========================================
+// ========== CLASS DECLARATION =============
+// ==========================================
+@interface metalbiew : UIViewController <MTKViewDelegate>
+@property (nonatomic, strong) TouchableMTKView *mtkView;
+@property (nonatomic, strong) id <MTLDevice> device;
+@property (nonatomic, strong) id <MTLCommandQueue> commandQueue;
+@property (nonatomic, strong) UIWindow *overlayWindow;
++ (instancetype)sharedInstance;
+@end
+
+static metalbiew *g_menu = nil;
+
 // ==========================================
 // ========== TOUCHABLE MTKVIEW =============
 // ==========================================
-
-// ─── FIX: metalbiew ka forward declaration me property nahi dikhta,
-// aur g_menu static redefinition tha. 
-// Isliye: upar sirf @class rakha, g_menu ki declaration neeche rakhi,
-// aur TouchableMTKView me g_menu ko extern use kiya.
-
-@class metalbiew;
-
 @interface TouchableMTKView : MTKView
 @end
 
 @implementation TouchableMTKView
 
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (!MenDeal) return nil;
+    return self;
+}
+
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     if (event.allTouches.count >= 3) {
         MenDeal = !MenDeal;
-        extern metalbiew *g_menu;
         if (g_menu && g_menu.overlayWindow) {
             g_menu.overlayWindow.userInteractionEnabled = MenDeal;
         }
@@ -121,21 +132,6 @@ float density = 1.0f;
 }
 
 @end
-
-// ==========================================
-// ========== CLASS DECLARATION =============
-// ==========================================
-@interface metalbiew : UIViewController <MTKViewDelegate>
-@property (nonatomic, strong) TouchableMTKView *mtkView;
-@property (nonatomic, strong) id <MTLDevice> device;
-@property (nonatomic, strong) id <MTLCommandQueue> commandQueue;
-@property (nonatomic, strong) UIWindow *overlayWindow;
-+ (instancetype)sharedInstance;
-@end
-
-
-static metalbiew *g_menu = nil;
-
 
 // ==========================================
 // ========== HELPERS =======================
