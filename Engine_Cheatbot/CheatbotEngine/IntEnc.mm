@@ -64,8 +64,12 @@ float density = 1.0f;
 // ========== TOUCHABLE MTKVIEW =============
 // ==========================================
 
+// ─── FIX: metalbiew ka forward declaration me property nahi dikhta,
+// aur g_menu static redefinition tha. 
+// Isliye: upar sirf @class rakha, g_menu ki declaration neeche rakhi,
+// aur TouchableMTKView me g_menu ko extern use kiya.
+
 @class metalbiew;
-static metalbiew *g_menu;
 
 @interface TouchableMTKView : MTKView
 @end
@@ -75,6 +79,7 @@ static metalbiew *g_menu;
 - (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
     if (event.allTouches.count >= 3) {
         MenDeal = !MenDeal;
+        extern metalbiew *g_menu;
         if (g_menu && g_menu.overlayWindow) {
             g_menu.overlayWindow.userInteractionEnabled = MenDeal;
         }
@@ -130,7 +135,6 @@ static metalbiew *g_menu;
 
 
 static metalbiew *g_menu = nil;
-
 
 
 // ==========================================
