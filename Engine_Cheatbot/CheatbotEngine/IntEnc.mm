@@ -1,6 +1,4 @@
-// IntEnc.mm — Clean Fixed Version
-// Volume Up/Down menu + Pure ImGui + No Canvas + No Touch Issues
-
+// IntEnc.mm — ESP coordinate fix only
 #import "JHCJDrawView.h"
 #import <UIKit/UIKit.h>
 #import <Metal/Metal.h>
@@ -213,9 +211,11 @@ bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& Scre
     auto fnProject = (bool(*)(uintptr_t, FVector*, float*, int))(slide + 0x105BE1F84ULL);
     float out[2] = {0};
     bool result = fnProject(PlayerController, &WorldPos, out, 0);
+    if (!result) return false;
+    if (out[0] == 0 && out[1] == 0) return false;
     ScreenPos.X = out[0];
     ScreenPos.Y = out[1];
-    return result;
+    return true;
 }
 
 FVector GetBonePos(uintptr_t addr, int Idx) {
@@ -271,8 +271,14 @@ void GetLocalPlayer() {
 
 // ================= ESP =================
 void DrawESP(ImDrawList* draw) {
+    // ESP screen space = framebuffer pixels (same as WorldToScreen output)
+    ImVec2 ds = ImGui::GetIO().DisplaySize;
+    float screenW = ds.x;
+    float screenH = ds.y;
+    if (screenW <= 0 || screenH <= 0) return;
+
     // Watermark
-    draw->AddText(NULL, 14.0f, ImVec2(glWidth * 0.72f, 40), IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
+    draw->AddText(NULL, 14.0f, ImVec2(screenW * 0.72f, 40), IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
 
     if (!localPlayer || !localPlayerController) return;
 
@@ -324,8 +330,12 @@ void DrawESP(ImDrawList* draw) {
         if (!WorldToScreen((uintptr_t)localPlayerController, HeadPos, HeadPosition)) continue;
         if (!WorldToScreen((uintptr_t)localPlayerController, RootPos, RootPosition)) continue;
 
+        // offscreen validation (pixels me)
+        if (HeadPosition.X < 0 || HeadPosition.X > screenW ||
+            HeadPosition.Y < 0 || HeadPosition.Y > screenH) continue;
+
         if (isLineEsp) {
-            draw->AddLine(ImVec2(glWidth / 2.0f, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 1.8f);
+            draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 1.8f);
         }
     }
 }
@@ -457,13 +467,21 @@ static metalbiew *g_menu = nil;
     if (!self.device || !self.commandQueue) return;
 
     ImGuiIO& io = ImGui::GetIO();
-    io.DisplaySize = ImVec2(view.bounds.size.width, view.bounds.size.height);
-    CGFloat scale = view.window.screen.nativeScale ?: 1.0;
-    io.DisplayFramebufferScale = ImVec2(scale, scale);
+
+    // ESP coordinate space = framebuffer pixels (WorldToScreen same space)
+    CGSize ds = view.drawableSize;
+    if (ds.width <= 0 || ds.height <= 0) {
+        CGSize fb = view.bounds.size;
+        CGFloat s = view.window.screen.nativeScale ?: 1.0;
+        ds = CGSizeMake(fb.width * s, fb.height * s);
+    }
+
+    io.DisplaySize = ImVec2(ds.width, ds.height);
+    io.DisplayFramebufferScale = ImVec2(1.0, 1.0);
     io.DeltaTime = 1.0f / 60.0f;
 
-    glWidth  = view.bounds.size.width;
-    glHeight = view.bounds.size.height;
+    glWidth  = ds.width;
+    glHeight = ds.height;
 
     id<MTLCommandBuffer> cmd = [self.commandQueue commandBuffer];
     MTLRenderPassDescriptor *rpd = view.currentRenderPassDescriptor;
@@ -525,7 +543,6 @@ static metalbiew *g_menu = nil;
         }
         UObject::GUObjectArray = (FUObjectArray*)CHEATBOTOWNER();
 
-        // Start overlay from here (not inside load directly as requested style)
         [[metalbiew sharedInstance] startOverlay];
     });
 }
