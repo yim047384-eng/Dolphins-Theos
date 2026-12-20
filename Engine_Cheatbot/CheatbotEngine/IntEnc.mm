@@ -206,17 +206,6 @@ inline bool isObjectPlayer(uintptr_t addr) {
     return isObjectA(addr, "STExtraPlayerCharacter");
 }
 
-// ================= WORLD TO SCREEN (SDK base) =================
-bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
-    auto* controller = (ASTExtraPlayerController*)PlayerController;
-    if (!controller) return false;
-    auto* gs = (UGameplayStatics*)UGameplayStatics::StaticClass();
-    if (!gs) return false;
-    if (!gs->ProjectWorldToScreen(controller, WorldPos, false, &ScreenPos)) return false;
-    if (!std::isfinite(ScreenPos.X) || !std::isfinite(ScreenPos.Y)) return false;
-    if (ScreenPos.X == 0.f && ScreenPos.Y == 0.f) return false;
-    return true;
-}
 
 FVector GetBonePos(uintptr_t addr, int Idx, FVector Offset = {}) {
     if (!IsValidPtr(addr)) return {};
@@ -236,6 +225,23 @@ FVector GetBonePos(uintptr_t addr, int Idx, FVector Offset = {}) {
     if (!bone) return {};
 
     return fnGetBonePos(addr, bone, Offset);
+}
+
+
+bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (!slide) return false;
+
+    auto fnProject = (bool(*)(uintptr_t, FVector*, float*, int))
+        (slide + 0x05BE1F84ULL);
+
+    float out[2] = {0, 0};
+    bool result = fnProject(PlayerController, &WorldPos, out, 0);
+
+    ScreenPos.X = out[0];
+    ScreenPos.Y = out[1];
+
+    return result;
 }
 
 bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
@@ -275,18 +281,28 @@ void GetLocalPlayer() {
 }
 
 // ================= ESP =================
-// DisplaySize = view.bounds (POINTS). ProjectWorldToScreen output also in points.
+// DisplaySize = view.bounds (POINTS).
+// ProjectWorldToScreen output = game viewport PIXELS.
+// GetViewportSize + scale se convert karke draw karo.
 void DrawESP(ImDrawList* draw) {
     ImVec2 ds = ImGui::GetIO().DisplaySize;
     float screenW = ds.x;
     float screenH = ds.y;
     if (screenW <= 0 || screenH <= 0) return;
 
-    // Watermark — same size/pos as before (points)
+    // Watermark — same size/pos
     draw->AddText(NULL, 14.0f, ImVec2(screenW * 0.72f, 40), IM_COL32(255, 255, 0, 255),
                   "Join Telegram :- @Noob_Modz");
 
     if (!localPlayer || !localPlayerController) return;
+
+    // game viewport size (pixels) — ProjectWorldToScreen ka output space
+    int vpW = 0, vpH = 0;
+    localPlayerController->GetViewportSize(&vpW, &vpH);
+    if (vpW <= 0 || vpH <= 0) return;
+
+    float scaleX = screenW / (float)vpW;
+    float scaleY = screenH / (float)vpH;
 
     auto Actors = GetActors();
     for (auto& Actor : Actors) {
@@ -336,12 +352,15 @@ void DrawESP(ImDrawList* draw) {
         if (!WorldToScreen((uintptr_t)localPlayerController, HeadPos, HeadPosition)) continue;
         if (!WorldToScreen((uintptr_t)localPlayerController, RootPos, RootPosition)) continue;
 
+        // pixels → ImGui points convert
+        float hx = HeadPosition.X * scaleX;
+        float hy = HeadPosition.Y * scaleY;
+
         // offscreen reject (points space)
-        if (HeadPosition.X < 0 || HeadPosition.X > screenW ||
-            HeadPosition.Y < 0 || HeadPosition.Y > screenH) continue;
+        if (hx < 0 || hx > screenW || hy < 0 || hy > screenH) continue;
 
         if (isLineEsp) {
-            draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 1.8f);
+            draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(hx, hy), Color, 1.8f);
         }
     }
 }
