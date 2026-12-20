@@ -1,4 +1,4 @@
-// IntEnc.mm — Fixed: ESP lines correct (pixels + validation) + menu proper size
+// IntEnc.mm — Final fixed: ESP WorldToScreen SDK base + DisplaySize points + normal font
 // Volume Up/Down menu + Pure ImGui + No Canvas + No Touch Issues
 
 #import "JHCJDrawView.h"
@@ -206,20 +206,15 @@ inline bool isObjectPlayer(uintptr_t addr) {
     return isObjectA(addr, "STExtraPlayerCharacter");
 }
 
-// ================= WORLD TO SCREEN & BONE =================
-// NOTE: output is in game framebuffer pixels.
+// ================= WORLD TO SCREEN (SDK base) =================
 bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
-    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
-    if (!slide) return false;
-    auto fnProject = (bool(*)(uintptr_t, FVector*, float*, int))(slide + 0x105BE1F84ULL);
-    float out[2] = {0, 0};
-    bool result = fnProject(PlayerController, &WorldPos, out, 0);
-    if (!result) return false;
-    // invalid / not finite
-    if (!isfinite(out[0]) || !isfinite(out[1])) return false;
-    if (out[0] == 0.0f && out[1] == 0.0f) return false;
-    ScreenPos.X = out[0];
-    ScreenPos.Y = out[1];
+    auto* controller = (ASTExtraPlayerController*)PlayerController;
+    if (!controller) return false;
+    auto* gs = (UGameplayStatics*)UGameplayStatics::StaticClass();
+    if (!gs) return false;
+    if (!gs->ProjectWorldToScreen(controller, WorldPos, false, &ScreenPos)) return false;
+    if (!std::isfinite(ScreenPos.X) || !std::isfinite(ScreenPos.Y)) return false;
+    if (ScreenPos.X == 0.f && ScreenPos.Y == 0.f) return false;
     return true;
 }
 
@@ -242,22 +237,6 @@ FVector GetBonePos(uintptr_t addr, int Idx, FVector Offset = {}) {
 
     return fnGetBonePos(addr, bone, Offset);
 }
-/*
-FVector GetBonePos(uintptr_t addr, int Idx) {
-    if (!IsValidPtr(addr)) return {};
-    uintptr_t Mesh = safe_read<uintptr_t>(addr + 0x510);
-    if (!IsValidPtr(Mesh)) return {};
-    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
-    if (!slide) return {};
-
-    auto fnGetBoneName = (uint64_t(*)(uintptr_t, int))(slide + 0x105B0B400ULL);
-    auto fnGetBonePos  = (FVector(*)(uintptr_t, uint64_t, FVector))(slide + 0x102CB3FF4ULL);
-
-    uint64_t bone = fnGetBoneName(Mesh, Idx);
-    if (!bone) return {};
-    return fnGetBonePos(addr, bone, {});
-}*/
-
 
 bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
     if (!IsValidPtr(object)) return false;
@@ -296,16 +275,16 @@ void GetLocalPlayer() {
 }
 
 // ================= ESP =================
-// All coordinates here are in framebuffer pixels (matches WorldToScreen + DisplaySize).
+// DisplaySize = view.bounds (POINTS). ProjectWorldToScreen output also in points.
 void DrawESP(ImDrawList* draw) {
     ImVec2 ds = ImGui::GetIO().DisplaySize;
     float screenW = ds.x;
     float screenH = ds.y;
     if (screenW <= 0 || screenH <= 0) return;
 
-    // Watermark (top-right)
-    draw->AddText(NULL, 14.0f * (screenW / 400.0f), ImVec2(screenW * 0.72f, screenH * 0.03f),
-                  IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
+    // Watermark — same size/pos as before (points)
+    draw->AddText(NULL, 14.0f, ImVec2(screenW * 0.72f, 40), IM_COL32(255, 255, 0, 255),
+                  "Join Telegram :- @Noob_Modz");
 
     if (!localPlayer || !localPlayerController) return;
 
@@ -357,12 +336,11 @@ void DrawESP(ImDrawList* draw) {
         if (!WorldToScreen((uintptr_t)localPlayerController, HeadPos, HeadPosition)) continue;
         if (!WorldToScreen((uintptr_t)localPlayerController, RootPos, RootPosition)) continue;
 
-        // reject off-screen / behind camera projections
+        // offscreen reject (points space)
         if (HeadPosition.X < 0 || HeadPosition.X > screenW ||
             HeadPosition.Y < 0 || HeadPosition.Y > screenH) continue;
 
         if (isLineEsp) {
-            // origin = top-center of framebuffer; head pos is in the same space
             draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 1.8f);
         }
     }
@@ -373,7 +351,6 @@ void DrawESP(ImDrawList* draw) {
 @end
 
 @implementation MenuMTKView
-// Touch completely disabled - no need for any touch methods
 @end
 
 // ================= MAIN CONTROLLER =================
@@ -409,12 +386,7 @@ static metalbiew *g_menu = nil;
             ImGuiIO& io = ImGui::GetIO();
             io.IniFilename = NULL;
             ImGui::StyleColorsDark();
-
-            // Font in pixel-size so menu stays readable when DisplaySize is pixels.
-            ImFontConfig cfg;
-            cfg.SizePixels = 32.0f;
-            io.Fonts->AddFontDefault(&cfg);
-
+            io.Fonts->AddFontDefault();   // normal size — points-mindset
             ImGui_ImplMetal_Init(_device);
         }
     }
@@ -427,7 +399,7 @@ static metalbiew *g_menu = nil;
     v.clearColor = MTLClearColorMake(0, 0, 0, 0);
     v.opaque = NO;
     v.backgroundColor = [UIColor clearColor];
-    v.userInteractionEnabled = NO;          // CRITICAL - no touch steal
+    v.userInteractionEnabled = NO;
     v.paused = NO;
     v.enableSetNeedsDisplay = NO;
     v.preferredFramesPerSecond = 60;
@@ -460,11 +432,10 @@ static metalbiew *g_menu = nil;
         ow.windowLevel = UIWindowLevelAlert + 1;
         ow.backgroundColor = [UIColor clearColor];
         ow.rootViewController = self;
-        ow.userInteractionEnabled = NO;     // always NO
+        ow.userInteractionEnabled = NO;
         ow.hidden = NO;
         self.overlayWindow = ow;
 
-        // Volume observer
         if (!volumeObserverAdded) {
             AVAudioSession *session = [AVAudioSession sharedInstance];
             [session setActive:YES error:nil];
@@ -500,20 +471,14 @@ static metalbiew *g_menu = nil;
 
     ImGuiIO& io = ImGui::GetIO();
 
-    // IMPORTANT: DisplaySize must be the same coordinate space as WorldToScreen
-    // (framebuffer pixels).
-    CGSize ds = view.drawableSize;
-    if (ds.width <= 0 || ds.height <= 0) {
-        CGSize b = view.bounds.size;
-        CGFloat s = view.window.screen.nativeScale ?: 1.0;
-        ds = CGSizeMake(b.width * s, b.height * s);
-    }
-    io.DisplaySize = ImVec2((float)ds.width, (float)ds.height);
-    io.DisplayFramebufferScale = ImVec2(1.0f, 1.0f);
+    // DisplaySize = bounds (POINTS) — same space as ProjectWorldToScreen output
+    io.DisplaySize = ImVec2(view.bounds.size.width, view.bounds.size.height);
+    CGFloat scale = view.window.screen.nativeScale ?: 1.0;
+    io.DisplayFramebufferScale = ImVec2(scale, scale);
     io.DeltaTime = 1.0f / 60.0f;
 
-    glWidth  = (float)ds.width;
-    glHeight = (float)ds.height;
+    glWidth  = view.bounds.size.width;
+    glHeight = view.bounds.size.height;
 
     id<MTLCommandBuffer> cmd = [self.commandQueue commandBuffer];
     MTLRenderPassDescriptor *rpd = view.currentRenderPassDescriptor;
@@ -526,14 +491,12 @@ static metalbiew *g_menu = nil;
     ImGui_ImplMetal_NewFrame(rpd);
     ImGui::NewFrame();
 
-    // ESP
     ImDrawList *bg = ImGui::GetBackgroundDrawList();
     GetLocalPlayer();
     DrawESP(bg);
 
-    // Menu
     if (MenDeal) {
-        ImGui::SetNextWindowSize(ImVec2(1000, 800), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowSize(ImVec2(300, 280), ImGuiCond_FirstUseEver);
         ImGui::Begin("BGMI iOS", &MenDeal, ImGuiWindowFlags_NoCollapse);
         ImGui::TextColored(ImVec4(1.f, 0.25f, 0.25f, 1.f), "Internal Menu");
         ImGui::Separator();
@@ -543,7 +506,7 @@ static metalbiew *g_menu = nil;
         ImGui::Checkbox("Health Bar", &isHpBarEsp);
         ImGui::Checkbox("3D Box", &Is3Dbox);
         ImGui::Separator();
-        if (ImGui::Button("Close Menu", ImVec2(-1, 90))) {
+        if (ImGui::Button("Close Menu", ImVec2(-1, 34))) {
             MenDeal = false;
         }
         ImGui::End();
