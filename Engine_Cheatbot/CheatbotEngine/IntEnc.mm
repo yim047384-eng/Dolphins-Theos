@@ -233,7 +233,7 @@ bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& Scre
     if (!slide) return false;
 
     auto fnProject = (bool(*)(uintptr_t, FVector*, float*, int))
-        (slide + 0x05BE1F84ULL);
+        (slide + 0x105BE1F84ULL);
 
     float out[2] = {0, 0};
     bool result = fnProject(PlayerController, &WorldPos, out, 0);
@@ -377,55 +377,27 @@ void DrawESP(ImDrawList* draw) {
 }
 */
 
-// ================= ESP (WorldToScreen + projection scale, pure ImGui) =================
-static float gESPProjectionScaleX = 1.0f;
-static float gESPProjectionScaleY = 1.0f;
-
-static void UpdateESPProjectionScale() {
-    if (!localPlayerController) {
-        gESPProjectionScaleX = 1.0f;
-        gESPProjectionScaleY = 1.0f;
-        return;
-    }
-    int sourceWidth = (int)glWidth;
-    int sourceHeight = (int)glHeight;
-    if (sourceWidth <= 1 || sourceHeight <= 1)
-        localPlayerController->GetViewportSize(&sourceWidth, &sourceHeight);
-
-    const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
-    if (sourceWidth > 1 && sourceHeight > 1 && displaySize.x > 1.0f && displaySize.y > 1.0f) {
-        gESPProjectionScaleX = displaySize.x / static_cast<float>(sourceWidth);
-        gESPProjectionScaleY = displaySize.y / static_cast<float>(sourceHeight);
-    } else {
-        gESPProjectionScaleX = 1.0f;
-        gESPProjectionScaleY = 1.0f;
-    }
-}
-
-static bool WorldToScreenBone(const FVector& WorldLocation, FVector2D* Out) {
-    if (!localPlayerController || !Out) return false;
-    if (!std::isfinite(WorldLocation.X) || !std::isfinite(WorldLocation.Y) || !std::isfinite(WorldLocation.Z)) return false;
-    FVector2D projected;
-    if (!UGameplayStatics::ProjectWorldToScreen(localPlayerController, WorldLocation, false, &projected)) return false;
-    if (!std::isfinite(projected.X) || !std::isfinite(projected.Y)) return false;
-    Out->X = projected.X * gESPProjectionScaleX;
-    Out->Y = projected.Y * gESPProjectionScaleY;
-    return std::isfinite(Out->X) && std::isfinite(Out->Y);
-}
-
+// ================= ESP (canvas-jaisa: ProjectWorldToScreen + GetViewportSize + scale) =================
 void DrawESP(ImDrawList* draw) {
     ImVec2 ds = ImGui::GetIO().DisplaySize;
     float screenW = ds.x;
     float screenH = ds.y;
     if (screenW <= 0 || screenH <= 0) return;
 
+    // Watermark
     draw->AddText(NULL, 14.0f, ImVec2(screenW * 0.72f, 40), IM_COL32(255, 255, 0, 255),
                   "Join Telegram :- @Noob_Modz");
 
     if (!localPlayer || !localPlayerController) return;
     if (!IsValidPtr((uintptr_t)localPlayerController)) return;
 
-    UpdateESPProjectionScale();
+    // game viewport size (pixels) — canvas ke SizeX/SizeY ke exact equivalent
+    int vpW = 0, vpH = 0;
+    localPlayerController->GetViewportSize(&vpW, &vpH);
+    if (vpW <= 1 || vpH <= 1) return;
+
+    float scaleX = screenW / (float)vpW;
+    float scaleY = screenH / (float)vpH;
 
     auto Actors = GetActors();
     for (auto& Actor : Actors) {
@@ -472,17 +444,21 @@ void DrawESP(ImDrawList* draw) {
         FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
         FVector RootPos = GetBonePos((uintptr_t)Player, 0);
 
-        if (!WorldToScreenBone(HeadPos, &HeadPosition)) continue;
-        if (!WorldToScreenBone(RootPos, &RootPosition)) continue;
+        if (!WorldToScreen((uintptr_t)localPlayerController, HeadPos, HeadPosition)) continue;
+        if (!WorldToScreen((uintptr_t)localPlayerController, RootPos, RootPosition)) continue;
 
-        if (HeadPosition.X < 0 || HeadPosition.X > screenW ||
-            HeadPosition.Y < 0 || HeadPosition.Y > screenH) continue;
+        // pixels → ImGui points convert
+        float hx = HeadPosition.X * scaleX;
+        float hy = HeadPosition.Y * scaleY;
+
+        if (hx < 0 || hx > screenW || hy < 0 || hy > screenH) continue;
 
         if (isLineEsp) {
-            draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 1.8f);
+            draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(hx, hy), Color, 1.8f);
         }
     }
 }
+
 // ================= METAL VIEW =================
 @interface MenuMTKView : MTKView
 @end
