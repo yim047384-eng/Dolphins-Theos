@@ -279,7 +279,7 @@ void GetLocalPlayer() {
         }
     }
 }
-
+/*
 // ================= ESP (manual projection, SDK CameraCache base) =================
 void DrawESP(ImDrawList* draw) {
     ImVec2 ds = ImGui::GetIO().DisplaySize;
@@ -375,7 +375,114 @@ void DrawESP(ImDrawList* draw) {
         }
     }
 }
+*/
 
+// ================= ESP (WorldToScreen + projection scale, pure ImGui) =================
+static float gESPProjectionScaleX = 1.0f;
+static float gESPProjectionScaleY = 1.0f;
+
+static void UpdateESPProjectionScale() {
+    if (!localPlayerController) {
+        gESPProjectionScaleX = 1.0f;
+        gESPProjectionScaleY = 1.0f;
+        return;
+    }
+    int sourceWidth = (int)glWidth;
+    int sourceHeight = (int)glHeight;
+    if (sourceWidth <= 1 || sourceHeight <= 1)
+        localPlayerController->GetViewportSize(&sourceWidth, &sourceHeight);
+
+    const ImVec2 displaySize = ImGui::GetIO().DisplaySize;
+    if (sourceWidth > 1 && sourceHeight > 1 && displaySize.x > 1.0f && displaySize.y > 1.0f) {
+        gESPProjectionScaleX = displaySize.x / static_cast<float>(sourceWidth);
+        gESPProjectionScaleY = displaySize.y / static_cast<float>(sourceHeight);
+    } else {
+        gESPProjectionScaleX = 1.0f;
+        gESPProjectionScaleY = 1.0f;
+    }
+}
+
+static bool WorldToScreenBone(const FVector& WorldLocation, FVector2D* Out) {
+    if (!localPlayerController || !Out) return false;
+    if (!std::isfinite(WorldLocation.X) || !std::isfinite(WorldLocation.Y) || !std::isfinite(WorldLocation.Z)) return false;
+    FVector2D projected;
+    if (!UGameplayStatics::ProjectWorldToScreen(localPlayerController, WorldLocation, false, &projected)) return false;
+    if (!std::isfinite(projected.X) || !std::isfinite(projected.Y)) return false;
+    Out->X = projected.X * gESPProjectionScaleX;
+    Out->Y = projected.Y * gESPProjectionScaleY;
+    return std::isfinite(Out->X) && std::isfinite(Out->Y);
+}
+
+void DrawESP(ImDrawList* draw) {
+    ImVec2 ds = ImGui::GetIO().DisplaySize;
+    float screenW = ds.x;
+    float screenH = ds.y;
+    if (screenW <= 0 || screenH <= 0) return;
+
+    draw->AddText(NULL, 14.0f, ImVec2(screenW * 0.72f, 40), IM_COL32(255, 255, 0, 255),
+                  "Join Telegram :- @Noob_Modz");
+
+    if (!localPlayer || !localPlayerController) return;
+    if (!IsValidPtr((uintptr_t)localPlayerController)) return;
+
+    UpdateESPProjectionScale();
+
+    auto Actors = GetActors();
+    for (auto& Actor : Actors) {
+        if (!Actor || !isObjectPlayer((uintptr_t)Actor)) continue;
+
+        auto Player = (ASTExtraPlayerCharacter*)Actor;
+        if (Player == localPlayer) continue;
+
+        uint32_t lKey  = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_PLAYERKEY);
+        uint32_t lTeam = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_TEAMID);
+        uint32_t pKey  = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_PLAYERKEY);
+        uint32_t pTeam = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_TEAMID);
+        bool dead   = safe_read<bool>((uintptr_t)Player + off::BDEAD);
+        bool hidden = safe_read<bool>((uintptr_t)Player + off::BHIDDEN);
+        bool isBot  = safe_read<bool>((uintptr_t)Player + off::BENSURE);
+
+        if (pKey == lKey || pTeam == lTeam || dead || hidden) continue;
+
+        auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(hisRoot)) continue;
+
+        FVector hisLoc = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
+        auto myRoot = safe_read<uintptr_t>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(myRoot)) continue;
+
+        FVector myLoc = safe_read<FVector>(myRoot + off::SCENE_WORLDLOCATION);
+        float dx = hisLoc.X - myLoc.X;
+        float dy = hisLoc.Y - myLoc.Y;
+        float dz = hisLoc.Z - myLoc.Z;
+        float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
+        if (Distance > 500.f) continue;
+
+        FVector HeadBone = GetBonePos((uintptr_t)Player, 6);
+        uintptr_t CameraManager = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::PlayerCameraManager);
+        bool IsVisible = false;
+        if (IsValidPtr(CameraManager)) {
+            IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
+        }
+
+        ImU32 Color = IsVisible ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255);
+        if (isBot) Color = IM_COL32(0, 255, 255, 255);
+
+        FVector2D HeadPosition, RootPosition;
+        FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
+        FVector RootPos = GetBonePos((uintptr_t)Player, 0);
+
+        if (!WorldToScreenBone(HeadPos, &HeadPosition)) continue;
+        if (!WorldToScreenBone(RootPos, &RootPosition)) continue;
+
+        if (HeadPosition.X < 0 || HeadPosition.X > screenW ||
+            HeadPosition.Y < 0 || HeadPosition.Y > screenH) continue;
+
+        if (isLineEsp) {
+            draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 1.8f);
+        }
+    }
+}
 // ================= METAL VIEW =================
 @interface MenuMTKView : MTKView
 @end
