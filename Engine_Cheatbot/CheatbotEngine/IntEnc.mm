@@ -280,29 +280,48 @@ void GetLocalPlayer() {
     }
 }
 
-// ================= ESP =================
-// DisplaySize = view.bounds (POINTS).
-// ProjectWorldToScreen output = game viewport PIXELS.
-// GetViewportSize + scale se convert karke draw karo.
+// ================= ESP (manual projection, SDK CameraCache base) =================
 void DrawESP(ImDrawList* draw) {
     ImVec2 ds = ImGui::GetIO().DisplaySize;
     float screenW = ds.x;
     float screenH = ds.y;
     if (screenW <= 0 || screenH <= 0) return;
 
-    // Watermark — same size/pos
+    // Watermark
     draw->AddText(NULL, 14.0f, ImVec2(screenW * 0.72f, 40), IM_COL32(255, 255, 0, 255),
                   "Join Telegram :- @Noob_Modz");
 
     if (!localPlayer || !localPlayerController) return;
 
-    // game viewport size (pixels) — ProjectWorldToScreen ka output space
-    int vpW = 0, vpH = 0;
-    localPlayerController->GetViewportSize(&vpW, &vpH);
-    if (vpW <= 0 || vpH <= 0) return;
+    auto* camMgr = localPlayerController->PlayerCameraManager;
+    if (!IsValidPtr((uintptr_t)camMgr)) return;
 
-    float scaleX = screenW / (float)vpW;
-    float scaleY = screenH / (float)vpH;
+    FVector  camLoc = camMgr->CameraCache.POV.Location;
+    FRotator camRot = camMgr->CameraCache.POV.Rotation;
+    float    fov    = camMgr->CameraCache.POV.FOV;
+
+    if (fov < 1.f || fov > 179.f) return;
+
+    float radians = 3.14159265f / 180.f;
+    float sp = sinf(camRot.Pitch * radians), cp = cosf(camRot.Pitch * radians);
+    float sy = sinf(camRot.Yaw   * radians), cy = cosf(camRot.Yaw   * radians);
+
+    FVector forward{ cp * cy, cp * sy, sp };
+    FVector right  { -sy, cy, 0.f };
+    FVector up     { -sp * cy, -sp * sy, cp };
+
+    float focal = screenW * 0.5f / tanf(fov * radians * 0.5f);
+
+    auto project = [&](const FVector& world, FVector2D& out) -> bool {
+        FVector d{ world.X - camLoc.X, world.Y - camLoc.Y, world.Z - camLoc.Z };
+        float depth = d.X * forward.X + d.Y * forward.Y + d.Z * forward.Z;
+        if (depth <= 1.f) return false;
+        float horiz = d.X * right.X + d.Y * right.Y + d.Z * right.Z;
+        float vert  = d.X * up.X    + d.Y * up.Y    + d.Z * up.Z;
+        out.X = screenW * 0.5f + horiz * focal / depth;
+        out.Y = screenH * 0.5f - vert  * focal / depth;
+        return true;
+    };
 
     auto Actors = GetActors();
     for (auto& Actor : Actors) {
@@ -336,31 +355,23 @@ void DrawESP(ImDrawList* draw) {
         if (Distance > 500.f) continue;
 
         FVector HeadBone = GetBonePos((uintptr_t)Player, 6);
-        uintptr_t CameraManager = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::PlayerCameraManager);
-        bool IsVisible = false;
-        if (IsValidPtr(CameraManager)) {
-            IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
-        }
+        bool IsVisible = LineOfSightTo((uintptr_t)localPlayerController, (uintptr_t)camMgr, HeadBone, true);
 
         ImU32 Color = IsVisible ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255);
         if (isBot) Color = IM_COL32(0, 255, 255, 255);
 
-        FVector2D HeadPosition, RootPosition;
         FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
         FVector RootPos = GetBonePos((uintptr_t)Player, 0);
 
-        if (!WorldToScreen((uintptr_t)localPlayerController, HeadPos, HeadPosition)) continue;
-        if (!WorldToScreen((uintptr_t)localPlayerController, RootPos, RootPosition)) continue;
+        FVector2D HeadPosition, RootPosition;
+        if (!project(HeadPos, HeadPosition)) continue;
+        if (!project(RootPos, RootPosition)) continue;
 
-        // pixels → ImGui points convert
-        float hx = HeadPosition.X * scaleX;
-        float hy = HeadPosition.Y * scaleY;
-
-        // offscreen reject (points space)
-        if (hx < 0 || hx > screenW || hy < 0 || hy > screenH) continue;
+        if (HeadPosition.X < 0 || HeadPosition.X > screenW ||
+            HeadPosition.Y < 0 || HeadPosition.Y > screenH) continue;
 
         if (isLineEsp) {
-            draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(hx, hy), Color, 1.8f);
+            draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 1.8f);
         }
     }
 }
