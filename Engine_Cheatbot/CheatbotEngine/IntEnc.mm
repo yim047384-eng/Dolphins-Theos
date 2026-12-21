@@ -379,6 +379,7 @@ void DrawESP(ImDrawList* draw) {
 
 // ================= ESP (canvas-jaisa: ProjectWorldToScreen + GetViewportSize + scale) =================
 void DrawESP(ImDrawList* draw) {   
+    if (glWidth <= 0 || glHeight <= 0 || density <= 0) return;
     draw->AddText(NULL, ((float)density / 17.0f), {(float)glWidth / 150 + glWidth / 1.3f, 680}, IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
     if (!localPlayer || !localPlayerController) return;
     if (!IsValidPtr((uintptr_t)localPlayerController)) return;
