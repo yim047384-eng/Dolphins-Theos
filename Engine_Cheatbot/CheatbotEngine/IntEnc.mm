@@ -378,13 +378,8 @@ void DrawESP(ImDrawList* draw) {
 */
 
 // ================= ESP (canvas-jaisa: ProjectWorldToScreen + GetViewportSize + scale) =================
-void DrawESP(ImDrawList* draw) {
-    ImVec2 ds = ImGui::GetIO().DisplaySize;
-    float screenW = ds.x;
-    float screenH = ds.y;
-    if (screenW <= 0 || screenH <= 0) return;
-    
-    draw->AddText(NULL, ((float)density / 17.0f), {(float)screenW / 150 + screenW / 1.3f, 680}, IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
+void DrawESP(ImDrawList* draw) {   
+    draw->AddText(NULL, ((float)density / 17.0f), {(float)glWidth / 150 + glWidth / 1.3f, 680}, IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
     if (!localPlayer || !localPlayerController) return;
     if (!IsValidPtr((uintptr_t)localPlayerController)) return;
 
@@ -393,8 +388,8 @@ void DrawESP(ImDrawList* draw) {
     localPlayerController->GetViewportSize(&vpW, &vpH);
     if (vpW <= 1 || vpH <= 1) return;
 
-    float scaleX = screenW / (float)vpW;
-    float scaleY = screenH / (float)vpH;
+    float scaleX = glWidth / (float)vpW;
+    float scaleY = glHeight / (float)vpH;
 
     auto Actors = GetActors();
     for (auto& Actor : Actors) {
@@ -448,10 +443,11 @@ void DrawESP(ImDrawList* draw) {
         float hx = HeadPosition.X * scaleX;
         float hy = HeadPosition.Y * scaleY;
 
-        if (hx < 0 || hx > screenW || hy < 0 || hy > screenH) continue;
+        if (hx < 0 || hx > glWidth || hy < 0 || hy > glHeight) continue;
 
         if (isLineEsp) {
-            draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(hx, hy), Color, 1.8f);
+            draw->AddLine({(float)glWidth / 2, 0}, ImVec2(hx, hy), Color, 2.0f);
+           // draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(hx, hy), Color, 1.8f);
         }
     }
 }
@@ -582,13 +578,14 @@ static metalbiew *g_menu = nil;
     ImGuiIO& io = ImGui::GetIO();
 
     // DisplaySize = bounds (POINTS) — same space as ProjectWorldToScreen output
-    io.DisplaySize = ImVec2(view.bounds.size.width, view.bounds.size.height);
-    CGFloat scale = view.window.screen.nativeScale ?: 1.0;
-    io.DisplayFramebufferScale = ImVec2(scale, scale);
-    io.DeltaTime = 1.0f / 60.0f;
+io.DisplaySize = ImVec2(view.bounds.size.width, view.bounds.size.height);
+CGFloat scale = view.window.screen.nativeScale ?: 1.0;
+io.DisplayFramebufferScale = ImVec2(scale, scale);
+io.DeltaTime = 1.0f / 60.0f;
 
-    glWidth  = view.bounds.size.width;
-    glHeight = view.bounds.size.height;
+density  = scale * 160.0f;                      // <-- ADD: Android DPI equivalent
+glWidth  = view.bounds.size.width;
+glHeight = view.bounds.size.height;
 
     id<MTLCommandBuffer> cmd = [self.commandQueue commandBuffer];
     MTLRenderPassDescriptor *rpd = view.currentRenderPassDescriptor;
