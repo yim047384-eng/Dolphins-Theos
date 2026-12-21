@@ -37,7 +37,7 @@ ASTExtraPlayerController *localPlayerController = nullptr;
 
 float glWidth  = 0;
 float glHeight = 0;
-
+float density = 0;
 // ================= VOLUME BUTTON =================
 static float lastVolume = 0.5f;
 static BOOL volumeObserverAdded = NO;
@@ -383,11 +383,8 @@ void DrawESP(ImDrawList* draw) {
     float screenW = ds.x;
     float screenH = ds.y;
     if (screenW <= 0 || screenH <= 0) return;
-
-    // Watermark
-    draw->AddText(NULL, 14.0f, ImVec2(screenW * 0.72f, 40), IM_COL32(255, 255, 0, 255),
-                  "Join Telegram :- @Noob_Modz");
-
+    
+    draw->AddText(NULL, ((float)density / 17.0f), {(float)screenW / 150 + screenW / 1.3f, 680}, IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
     if (!localPlayer || !localPlayerController) return;
     if (!IsValidPtr((uintptr_t)localPlayerController)) return;
 
