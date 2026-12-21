@@ -1,6 +1,4 @@
-// IntEnc.mm — Final fixed: ESP WorldToScreen SDK base + DisplaySize points + normal font
-// Volume Up/Down menu + Pure ImGui + No Canvas + No Touch Issues
-
+// IntEnc.mm — Final fixed: ESP (same) + menu touch + login pass-through + font/icons
 #import "JHCJDrawView.h"
 #import <UIKit/UIKit.h>
 #import <Metal/Metal.h>
@@ -37,7 +35,10 @@ ASTExtraPlayerController *localPlayerController = nullptr;
 
 float glWidth  = 0;
 float glHeight = 0;
-float density = 0;
+float density  = 0;
+
+ImColor outlinecolor = IM_COL32(10, 10, 10, 255);
+
 // ================= VOLUME BUTTON =================
 static float lastVolume = 0.5f;
 static BOOL volumeObserverAdded = NO;
@@ -206,27 +207,7 @@ inline bool isObjectPlayer(uintptr_t addr) {
     return isObjectA(addr, "STExtraPlayerCharacter");
 }
 
-
-FVector GetBonePos(uintptr_t addr, int Idx, FVector Offset = {}) {
-    if (!IsValidPtr(addr)) return {};
-
-    uintptr_t Mesh = safe_read<uintptr_t>(addr + 0x510);
-    if (!IsValidPtr(Mesh)) return {};
-
-    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
-    if (!slide) return {};
-
-    auto fnGetBoneName = (uint64_t(*)(uintptr_t, int))
-        (slide + 0x105B0B400ULL);
-    auto fnGetBonePos = (FVector(*)(uintptr_t, uint64_t, FVector))
-        (slide + 0x102CB3FF4ULL);
-
-    uint64_t bone = fnGetBoneName(Mesh, Idx);
-    if (!bone) return {};
-
-    return fnGetBonePos(addr, bone, Offset);
-}
-
+// ================= WORLD TO SCREEN =================
 
 bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
@@ -242,6 +223,21 @@ bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& Scre
     ScreenPos.Y = out[1];
 
     return result;
+}
+
+FVector GetBonePos(uintptr_t addr, int Idx) {
+    if (!IsValidPtr(addr)) return {};
+    uintptr_t Mesh = safe_read<uintptr_t>(addr + 0x510);
+    if (!IsValidPtr(Mesh)) return {};
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (!slide) return {};
+
+    auto fnGetBoneName = (uint64_t(*)(uintptr_t, int))(slide + 0x105B0B400ULL);
+    auto fnGetBonePos  = (FVector(*)(uintptr_t, uint64_t, FVector))(slide + 0x102CB3FF4ULL);
+
+    uint64_t bone = fnGetBoneName(Mesh, Idx);
+    if (!bone) return {};
+    return fnGetBonePos(addr, bone, {});
 }
 
 bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
@@ -279,113 +275,15 @@ void GetLocalPlayer() {
         }
     }
 }
-/*
-// ================= ESP (manual projection, SDK CameraCache base) =================
-void DrawESP(ImDrawList* draw) {
-    ImVec2 ds = ImGui::GetIO().DisplaySize;
-    float screenW = ds.x;
-    float screenH = ds.y;
-    if (screenW <= 0 || screenH <= 0) return;
 
-    // Watermark
-    draw->AddText(NULL, 14.0f, ImVec2(screenW * 0.72f, 40), IM_COL32(255, 255, 0, 255),
-                  "Join Telegram :- @Noob_Modz");
-
-    if (!localPlayer || !localPlayerController) return;
-
-    auto* camMgr = localPlayerController->PlayerCameraManager;
-    if (!IsValidPtr((uintptr_t)camMgr)) return;
-
-    FVector  camLoc = camMgr->CameraCache.POV.Location;
-    FRotator camRot = camMgr->CameraCache.POV.Rotation;
-    float    fov    = camMgr->CameraCache.POV.FOV;
-
-    if (fov < 1.f || fov > 179.f) return;
-
-    float radians = 3.14159265f / 180.f;
-    float sp = sinf(camRot.Pitch * radians), cp = cosf(camRot.Pitch * radians);
-    float sy = sinf(camRot.Yaw   * radians), cy = cosf(camRot.Yaw   * radians);
-
-    FVector forward{ cp * cy, cp * sy, sp };
-    FVector right  { -sy, cy, 0.f };
-    FVector up     { -sp * cy, -sp * sy, cp };
-
-    float focal = screenW * 0.5f / tanf(fov * radians * 0.5f);
-
-    auto project = [&](const FVector& world, FVector2D& out) -> bool {
-        FVector d{ world.X - camLoc.X, world.Y - camLoc.Y, world.Z - camLoc.Z };
-        float depth = d.X * forward.X + d.Y * forward.Y + d.Z * forward.Z;
-        if (depth <= 1.f) return false;
-        float horiz = d.X * right.X + d.Y * right.Y + d.Z * right.Z;
-        float vert  = d.X * up.X    + d.Y * up.Y    + d.Z * up.Z;
-        out.X = screenW * 0.5f + horiz * focal / depth;
-        out.Y = screenH * 0.5f - vert  * focal / depth;
-        return true;
-    };
-
-    auto Actors = GetActors();
-    for (auto& Actor : Actors) {
-        if (!Actor || !isObjectPlayer((uintptr_t)Actor)) continue;
-
-        auto Player = (ASTExtraPlayerCharacter*)Actor;
-        if (Player == localPlayer) continue;
-
-        uint32_t lKey  = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_PLAYERKEY);
-        uint32_t lTeam = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_TEAMID);
-        uint32_t pKey  = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_PLAYERKEY);
-        uint32_t pTeam = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_TEAMID);
-        bool dead   = safe_read<bool>((uintptr_t)Player + off::BDEAD);
-        bool hidden = safe_read<bool>((uintptr_t)Player + off::BHIDDEN);
-        bool isBot  = safe_read<bool>((uintptr_t)Player + off::BENSURE);
-
-        if (pKey == lKey || pTeam == lTeam || dead || hidden) continue;
-
-        auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
-        if (!IsValidPtr(hisRoot)) continue;
-
-        FVector hisLoc = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
-        auto myRoot = safe_read<uintptr_t>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
-        if (!IsValidPtr(myRoot)) continue;
-
-        FVector myLoc = safe_read<FVector>(myRoot + off::SCENE_WORLDLOCATION);
-        float dx = hisLoc.X - myLoc.X;
-        float dy = hisLoc.Y - myLoc.Y;
-        float dz = hisLoc.Z - myLoc.Z;
-        float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
-        if (Distance > 500.f) continue;
-
-        FVector HeadBone = GetBonePos((uintptr_t)Player, 6);
-        bool IsVisible = LineOfSightTo((uintptr_t)localPlayerController, (uintptr_t)camMgr, HeadBone, true);
-
-        ImU32 Color = IsVisible ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255);
-        if (isBot) Color = IM_COL32(0, 255, 255, 255);
-
-        FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
-        FVector RootPos = GetBonePos((uintptr_t)Player, 0);
-
-        FVector2D HeadPosition, RootPosition;
-        if (!project(HeadPos, HeadPosition)) continue;
-        if (!project(RootPos, RootPosition)) continue;
-
-        if (HeadPosition.X < 0 || HeadPosition.X > screenW ||
-            HeadPosition.Y < 0 || HeadPosition.Y > screenH) continue;
-
-        if (isLineEsp) {
-            draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 1.8f);
-        }
+// ================= TEXT HELPERS =================
+namespace ImGui {
+    inline ImVec2 CalcTextSize2(const char* text, int, float fontSize) {
+        ImFont* font = ImGui::GetFont();
+        if (!font || !text) return ImVec2(0, 0);
+        return font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text);
     }
 }
-*/
-
-
-ImVec2 ImGui::CalcTextSize2(const char* text, int, float fontSize)
-{
-    ImFont* font = ImGui::GetFont();
-    if (!font || !text) return ImVec2(0, 0);
-    return font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text);
-}
-
-ImColor outlinecolor = IM_COL32(10, 10, 10, 255);
 
 void DrawText(ImDrawList *draw, const std::string &text, const FVector2D &position, ImU32 color, float fontSize)
 {
@@ -395,31 +293,27 @@ void DrawText(ImDrawList *draw, const std::string &text, const FVector2D &positi
 void DrawTextWithBorder(ImDrawList *draw, const std::string &text, const FVector2D &position, ImU32 textColor, ImU32 borderColor, float fontSize)
 {
     float borderSize = 1.0f;
-
     for (int x = -1; x <= 1; ++x)
     {
         for (int y = -1; y <= 1; ++y)
         {
-            if (x == 0 && y == 0)
-                continue;
-
+            if (x == 0 && y == 0) continue;
             DrawText(draw, text, {position.X + x * borderSize, position.Y + y * borderSize}, borderColor, fontSize);
         }
     }
     DrawText(draw, text, position, textColor, fontSize);
 }
-// ================= ESP (GetViewportSize base, Android name+distance) =================
+
+// ================= ESP — SAME (working) =================
 void DrawESP(ImDrawList* draw) {
     if (glWidth <= 0 || glHeight <= 0) return;
 
-    // Watermark (baad me fix karenge, abhi 20.0f readable)
     draw->AddText(NULL, 20.0f, ImVec2((float)glWidth / 150 + glWidth / 1.3f, 680),
                   IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
 
     if (!localPlayer || !localPlayerController) return;
     if (!IsValidPtr((uintptr_t)localPlayerController)) return;
 
-    // GetViewportSize ek baar per frame (loop ke bahar) → no lag
     int vpW = 0, vpH = 0;
     localPlayerController->GetViewportSize(&vpW, &vpH);
     if (vpW <= 1 || vpH <= 1) return;
@@ -465,7 +359,6 @@ void DrawESP(ImDrawList* draw) {
             IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
         }
 
-        // colors — Android jaisa (bot visible green, player visible green, player not visible red, bot not visible white)
         ImU32 Color;
         if (isBot && IsVisible)          Color = IM_COL32(0, 255, 0, 255);
         else if (!isBot && IsVisible)    Color = IM_COL32(0, 255, 0, 255);
@@ -490,19 +383,14 @@ void DrawESP(ImDrawList* draw) {
             draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(hx, hy), Color, 2.0f);
         }
 
-        // Name + Distance — Android same (25.0f font, RootPosition se, 30px gap)
         if (isTextEsp) {
             std::string nameText;
             std::string distanceText;
-
             nameText += isBot ? "Bot" : "Player";
-
             distanceText += (!nameText.empty() ? "  " : "") +
                             std::to_string(static_cast<int>(Distance)) + "m";
-
             auto nameTextSize = ImGui::CalcTextSize2(nameText.c_str(), 0, 25.0f);
             auto distanceTextSize = ImGui::CalcTextSize2(distanceText.c_str(), 0, 25.0f);
-
             DrawTextWithBorder(draw, nameText,
                                {rx - (nameTextSize.x / 2), ry},
                                IM_COL32(0, 90, 182, 255), outlinecolor, 25.0f);
@@ -513,11 +401,45 @@ void DrawESP(ImDrawList* draw) {
     }
 }
 
-// ================= METAL VIEW =================
+// ================= MENU VIEW (touch pass-through) =================
 @interface MenuMTKView : MTKView
 @end
 
 @implementation MenuMTKView
+
+// menu band → nil → touch game/login ko (scroll/tap kaam kare)
+// menu khula → self → touch ImGui ko (checkbox/button click)
+- (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
+    if (!MenDeal) return nil;
+    return [super hitTest:point withEvent:event];
+}
+
+- (void)touchesBegan:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (!MenDeal) return;
+    UITouch *t = touches.anyObject;
+    CGPoint loc = [t locationInView:self];
+    ImGuiIO &io = ImGui::GetIO();
+    float sx = io.DisplaySize.x / self.bounds.size.width;
+    float sy = io.DisplaySize.y / self.bounds.size.height;
+    io.MousePos = ImVec2(loc.x * sx, loc.y * sy);
+    io.MouseDown[0] = YES;
+}
+- (void)touchesMoved:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (!MenDeal) return;
+    UITouch *t = touches.anyObject;
+    CGPoint loc = [t locationInView:self];
+    ImGuiIO &io = ImGui::GetIO();
+    float sx = io.DisplaySize.x / self.bounds.size.width;
+    float sy = io.DisplaySize.y / self.bounds.size.height;
+    io.MousePos = ImVec2(loc.x * sx, loc.y * sy);
+}
+- (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) ImGui::GetIO().MouseDown[0] = NO;
+}
+- (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
+    if (MenDeal) ImGui::GetIO().MouseDown[0] = NO;
+}
+
 @end
 
 // ================= MAIN CONTROLLER =================
@@ -536,9 +458,7 @@ static metalbiew *g_menu = nil;
 
 + (instancetype)sharedInstance {
     static dispatch_once_t once;
-    dispatch_once(&once, ^{
-        g_menu = [[metalbiew alloc] init];
-    });
+    dispatch_once(&once, ^{ g_menu = [[metalbiew alloc] init]; });
     return g_menu;
 }
 
@@ -553,8 +473,57 @@ static metalbiew *g_menu = nil;
             ImGuiIO& io = ImGui::GetIO();
             io.IniFilename = NULL;
             ImGui::StyleColorsDark();
-            io.Fonts->AddFontDefault();   // normal size — points-mindset
+
+            // ─── Font: clear TTF (system) ───
+            ImFontConfig cfg;
+            cfg.OversampleH = 2;
+            cfg.OversampleV = 1;
+            cfg.PixelSnapH = true;
+
+            const char* fontPaths[] = {
+                "/System/Library/Fonts/Core/AvenirNext.ttc",
+                "/System/Library/Fonts/Core/SFNS.ttf",
+                "/System/Library/Fonts/Helvetica.ttc"
+            };
+            bool fontLoaded = false;
+            for (int i = 0; i < 3; i++) {
+                if (io.Fonts->AddFontFromFileTTF(fontPaths[i], 17.0f, &cfg)) {
+                    fontLoaded = true;
+                    break;
+                }
+            }
+            if (!fontLoaded) io.Fonts->AddFontDefault();
+            io.Fonts->Build();
+
             ImGui_ImplMetal_Init(_device);
+
+            // ─── Style: sexy ───
+            ImGuiStyle& s = ImGui::GetStyle();
+            s.WindowRounding    = 12.0f;
+            s.ChildRounding     = 10.0f;
+            s.FrameRounding     = 8.0f;
+            s.PopupRounding     = 8.0f;
+            s.ScrollbarRounding = 8.0f;
+            s.GrabRounding      = 8.0f;
+            s.WindowPadding     = ImVec2(14, 14);
+            s.FramePadding      = ImVec2(10, 6);
+            s.ItemSpacing       = ImVec2(10, 8);
+
+            s.Colors[ImGuiCol_WindowBg]         = ImVec4(0.08f, 0.08f, 0.10f, 0.96f);
+            s.Colors[ImGuiCol_ChildBg]          = ImVec4(0.11f, 0.11f, 0.13f, 0.95f);
+            s.Colors[ImGuiCol_Border]           = ImVec4(0.25f, 0.25f, 0.30f, 0.60f);
+            s.Colors[ImGuiCol_FrameBg]          = ImVec4(0.16f, 0.16f, 0.20f, 1.00f);
+            s.Colors[ImGuiCol_FrameBgHovered]   = ImVec4(0.22f, 0.22f, 0.28f, 1.00f);
+            s.Colors[ImGuiCol_FrameBgActive]    = ImVec4(0.28f, 0.28f, 0.35f, 1.00f);
+            s.Colors[ImGuiCol_Button]           = ImVec4(0.16f, 0.16f, 0.20f, 1.00f);
+            s.Colors[ImGuiCol_ButtonHovered]    = ImVec4(0.25f, 0.45f, 0.85f, 1.00f);
+            s.Colors[ImGuiCol_ButtonActive]     = ImVec4(0.20f, 0.38f, 0.75f, 1.00f);
+            s.Colors[ImGuiCol_CheckMark]        = ImVec4(0.35f, 0.65f, 1.00f, 1.00f);
+            s.Colors[ImGuiCol_SliderGrab]       = ImVec4(0.35f, 0.65f, 1.00f, 1.00f);
+            s.Colors[ImGuiCol_TitleBg]          = ImVec4(0.10f, 0.10f, 0.12f, 1.00f);
+            s.Colors[ImGuiCol_TitleBgActive]    = ImVec4(0.12f, 0.12f, 0.15f, 1.00f);
+            s.Colors[ImGuiCol_Text]             = ImVec4(0.95f, 0.95f, 0.97f, 1.00f);
+            s.Colors[ImGuiCol_TextDisabled]     = ImVec4(0.45f, 0.45f, 0.50f, 1.00f);
         }
     }
     return self;
@@ -566,7 +535,7 @@ static metalbiew *g_menu = nil;
     v.clearColor = MTLClearColorMake(0, 0, 0, 0);
     v.opaque = NO;
     v.backgroundColor = [UIColor clearColor];
-    v.userInteractionEnabled = NO;
+    v.userInteractionEnabled = YES;
     v.paused = NO;
     v.enableSetNeedsDisplay = NO;
     v.preferredFramesPerSecond = 60;
@@ -582,10 +551,7 @@ static metalbiew *g_menu = nil;
 
         UIWindow *root = nil;
         for (UIWindow *w in [UIApplication sharedApplication].windows) {
-            if (w.isKeyWindow) {
-                root = w;
-                break;
-            }
+            if (w.isKeyWindow) { root = w; break; }
         }
         if (!root) root = [UIApplication sharedApplication].windows.firstObject;
         if (!root) {
@@ -599,7 +565,7 @@ static metalbiew *g_menu = nil;
         ow.windowLevel = UIWindowLevelAlert + 1;
         ow.backgroundColor = [UIColor clearColor];
         ow.rootViewController = self;
-        ow.userInteractionEnabled = NO;
+        ow.userInteractionEnabled = YES;    // touch enabled — MenuMTKView.hitTest decide karega
         ow.hidden = NO;
         self.overlayWindow = ow;
 
@@ -607,7 +573,6 @@ static metalbiew *g_menu = nil;
             AVAudioSession *session = [AVAudioSession sharedInstance];
             [session setActive:YES error:nil];
             lastVolume = session.outputVolume;
-
             [session addObserver:self
                      forKeyPath:@"outputVolume"
                         options:NSKeyValueObservingOptionNew
@@ -637,23 +602,18 @@ static metalbiew *g_menu = nil;
     if (!self.device || !self.commandQueue) return;
 
     ImGuiIO& io = ImGui::GetIO();
+    io.DisplaySize = ImVec2(view.bounds.size.width, view.bounds.size.height);
+    CGFloat scale = view.window.screen.nativeScale ?: 1.0;
+    io.DisplayFramebufferScale = ImVec2(scale, scale);
+    io.DeltaTime = 1.0f / 60.0f;
 
-    // DisplaySize = bounds (POINTS) — same space as ProjectWorldToScreen output
-io.DisplaySize = ImVec2(view.bounds.size.width, view.bounds.size.height);
-CGFloat scale = view.window.screen.nativeScale ?: 1.0;
-io.DisplayFramebufferScale = ImVec2(scale, scale);
-io.DeltaTime = 1.0f / 60.0f;
-
-density  = scale * 160.0f;                      // <-- ADD: Android DPI equivalent
-glWidth  = view.bounds.size.width;
-glHeight = view.bounds.size.height;
+    density  = scale * 160.0f;    // Android DPI equivalent
+    glWidth  = view.bounds.size.width;
+    glHeight = view.bounds.size.height;
 
     id<MTLCommandBuffer> cmd = [self.commandQueue commandBuffer];
     MTLRenderPassDescriptor *rpd = view.currentRenderPassDescriptor;
-    if (!rpd) {
-        [cmd commit];
-        return;
-    }
+    if (!rpd) { [cmd commit]; return; }
 
     id<MTLRenderCommandEncoder> enc = [cmd renderCommandEncoderWithDescriptor:rpd];
     ImGui_ImplMetal_NewFrame(rpd);
@@ -663,18 +623,37 @@ glHeight = view.bounds.size.height;
     GetLocalPlayer();
     DrawESP(bg);
 
+    // ─── Menu (sexy) ───
     if (MenDeal) {
-        ImGui::SetNextWindowSize(ImVec2(300, 280), ImGuiCond_FirstUseEver);
-        ImGui::Begin("BGMI iOS", &MenDeal, ImGuiWindowFlags_NoCollapse);
-        ImGui::TextColored(ImVec4(1.f, 0.25f, 0.25f, 1.f), "Internal Menu");
+        ImGui::SetNextWindowSize(ImVec2(340, 420), ImGuiCond_FirstUseEver);
+        ImGui::Begin("IQ9999 MOD MENU", &MenDeal, ImGuiWindowFlags_NoCollapse);
+
+        ImGui::TextColored(ImVec4(0.35f, 0.65f, 1.0f, 1.0f), "BGMI iOS Internal");
+        ImGui::TextDisabled("ESP / Visuals");
         ImGui::Separator();
-        ImGui::Checkbox("Line ESP", &isLineEsp);
-        ImGui::Checkbox("Skeleton", &IsBone);
-        ImGui::Checkbox("Name + Dist", &isTextEsp);
-        ImGui::Checkbox("Health Bar", &isHpBarEsp);
-        ImGui::Checkbox("3D Box", &Is3Dbox);
+
+        static int tab = 0;
+        if (ImGui::Button("Visuals", ImVec2(100, 32))) tab = 0;
+        ImGui::SameLine();
+        if (ImGui::Button("Aimbot", ImVec2(100, 32))) tab = 1;
+        ImGui::SameLine();
+        if (ImGui::Button("Misc", ImVec2(100, 32))) tab = 2;
         ImGui::Separator();
-        if (ImGui::Button("Close Menu", ImVec2(-1, 34))) {
+
+        if (tab == 0) {
+            ImGui::Checkbox("Line ESP", &isLineEsp);
+            ImGui::Checkbox("Skeleton", &IsBone);
+            ImGui::Checkbox("Name + Dist", &isTextEsp);
+            ImGui::Checkbox("Health Bar", &isHpBarEsp);
+            ImGui::Checkbox("3D Box", &Is3Dbox);
+        } else if (tab == 1) {
+            ImGui::TextDisabled("Aimbot coming soon...");
+        } else {
+            ImGui::TextDisabled("Misc options...");
+        }
+
+        ImGui::Separator();
+        if (ImGui::Button("CLOSE", ImVec2(-1, 38))) {
             MenDeal = false;
         }
         ImGui::End();
@@ -704,7 +683,6 @@ glHeight = view.bounds.size.height;
             [NSThread sleepForTimeInterval:0.8];
         }
         UObject::GUObjectArray = (FUObjectArray*)CHEATBOTOWNER();
-
         [[metalbiew sharedInstance] startOverlay];
     });
 }
