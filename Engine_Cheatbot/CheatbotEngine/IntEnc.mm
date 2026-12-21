@@ -407,8 +407,6 @@ void DrawESP(ImDrawList* draw) {
 
 @implementation MenuMTKView
 
-// menu band → nil → touch game/login ko (scroll/tap kaam kare)
-// menu khula → self → touch ImGui ko (checkbox/button click)
 - (UIView *)hitTest:(CGPoint)point withEvent:(UIEvent *)event {
     if (!MenDeal) return nil;
     return [super hitTest:point withEvent:event];
@@ -434,10 +432,17 @@ void DrawESP(ImDrawList* draw) {
     io.MousePos = ImVec2(loc.x * sx, loc.y * sy);
 }
 - (void)touchesEnded:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    if (MenDeal) ImGui::GetIO().MouseDown[0] = NO;
+    // hold MouseDown ~50ms → ImGui click register (fast tap bhi)
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (MenDeal) ImGui::GetIO().MouseDown[0] = NO;
+    });
 }
 - (void)touchesCancelled:(NSSet<UITouch *> *)touches withEvent:(UIEvent *)event {
-    if (MenDeal) ImGui::GetIO().MouseDown[0] = NO;
+    dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.05 * NSEC_PER_SEC)),
+                   dispatch_get_main_queue(), ^{
+        if (MenDeal) ImGui::GetIO().MouseDown[0] = NO;
+    });
 }
 
 @end
@@ -598,6 +603,7 @@ static metalbiew *g_menu = nil;
     }
 }
 
+// ================= IMGUI RENDER (full fixed) =================
 - (void)drawInMTKView:(MTKView *)view {
     if (!self.device || !self.commandQueue) return;
 
@@ -611,6 +617,13 @@ static metalbiew *g_menu = nil;
     glWidth  = view.bounds.size.width;
     glHeight = view.bounds.size.height;
 
+    // ─── touch state: menu khula → ImGui touch; band → game ko touch ───
+    BOOL menuOpen = MenDeal;
+    view.userInteractionEnabled = menuOpen;
+    if (self.overlayWindow) {
+        self.overlayWindow.userInteractionEnabled = menuOpen;
+    }
+
     id<MTLCommandBuffer> cmd = [self.commandQueue commandBuffer];
     MTLRenderPassDescriptor *rpd = view.currentRenderPassDescriptor;
     if (!rpd) { [cmd commit]; return; }
@@ -619,13 +632,17 @@ static metalbiew *g_menu = nil;
     ImGui_ImplMetal_NewFrame(rpd);
     ImGui::NewFrame();
 
+    // ─── ESP (same — GetViewportSize + WorldToScreen + name/distance) ───
     ImDrawList *bg = ImGui::GetBackgroundDrawList();
     GetLocalPlayer();
     DrawESP(bg);
 
-    // ─── Menu (sexy) ───
-    if (MenDeal) {
-        ImGui::SetNextWindowSize(ImVec2(340, 420), ImGuiCond_FirstUseEver);
+    // ─── MENU ───
+    if (menuOpen) {
+        ImGui::SetNextWindowSize(ImVec2(360, 460), ImGuiCond_FirstUseEver);
+        ImGui::SetNextWindowPos(ImVec2(glWidth * 0.5f, glHeight * 0.5f),
+                                ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+
         ImGui::Begin("IQ9999 MOD MENU", &MenDeal, ImGuiWindowFlags_NoCollapse);
 
         ImGui::TextColored(ImVec4(0.35f, 0.65f, 1.0f, 1.0f), "BGMI iOS Internal");
@@ -633,11 +650,11 @@ static metalbiew *g_menu = nil;
         ImGui::Separator();
 
         static int tab = 0;
-        if (ImGui::Button("Visuals", ImVec2(100, 32))) tab = 0;
+        if (ImGui::Button("Visuals", ImVec2(104, 32))) tab = 0;
         ImGui::SameLine();
-        if (ImGui::Button("Aimbot", ImVec2(100, 32))) tab = 1;
+        if (ImGui::Button("Aimbot", ImVec2(104, 32))) tab = 1;
         ImGui::SameLine();
-        if (ImGui::Button("Misc", ImVec2(100, 32))) tab = 2;
+        if (ImGui::Button("Misc", ImVec2(104, 32))) tab = 2;
         ImGui::Separator();
 
         if (tab == 0) {
