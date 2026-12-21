@@ -377,16 +377,41 @@ void DrawESP(ImDrawList* draw) {
 }
 */
 
-// ================= ESP (GetViewportSize base, Android jaisi line + watermark) =================
-void DrawESP(ImDrawList* draw) {
-    if (glWidth <= 0 || glHeight <= 0 || density <= 0) return;
+ImColor outlinecolor = IM_COL32(10, 10, 10, 255);
 
-    draw->AddText(NULL, 20.0f, ImVec2((float)glWidth / 150 + glWidth / 1.3f, 680), IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
+void DrawText(ImDrawList *draw, const std::string &text, const FVector2D &position, ImU32 color, float fontSize)
+{
+    draw->AddText(NULL, fontSize, {position.X, position.Y}, color, text.c_str());
+}
+
+void DrawTextWithBorder(ImDrawList *draw, const std::string &text, const FVector2D &position, ImU32 textColor, ImU32 borderColor, float fontSize)
+{
+    float borderSize = 1.0f;
+
+    for (int x = -1; x <= 1; ++x)
+    {
+        for (int y = -1; y <= 1; ++y)
+        {
+            if (x == 0 && y == 0)
+                continue;
+
+            DrawText(draw, text, {position.X + x * borderSize, position.Y + y * borderSize}, borderColor, fontSize);
+        }
+    }
+    DrawText(draw, text, position, textColor, fontSize);
+}
+// ================= ESP (GetViewportSize base, Android name+distance) =================
+void DrawESP(ImDrawList* draw) {
+    if (glWidth <= 0 || glHeight <= 0) return;
+
+    // Watermark (baad me fix karenge, abhi 20.0f readable)
+    draw->AddText(NULL, 20.0f, ImVec2((float)glWidth / 150 + glWidth / 1.3f, 680),
+                  IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
 
     if (!localPlayer || !localPlayerController) return;
     if (!IsValidPtr((uintptr_t)localPlayerController)) return;
 
-    // GetViewportSize — ek baar per frame (loop ke bahar) → no lag
+    // GetViewportSize ek baar per frame (loop ke bahar) → no lag
     int vpW = 0, vpH = 0;
     localPlayerController->GetViewportSize(&vpW, &vpH);
     if (vpW <= 1 || vpH <= 1) return;
@@ -432,8 +457,12 @@ void DrawESP(ImDrawList* draw) {
             IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
         }
 
-        ImU32 Color = IsVisible ? IM_COL32(0, 255, 0, 255) : IM_COL32(255, 0, 0, 255);
-        if (isBot) Color = IM_COL32(0, 255, 255, 255);
+        // colors — Android jaisa (bot visible green, player visible green, player not visible red, bot not visible white)
+        ImU32 Color;
+        if (isBot && IsVisible)          Color = IM_COL32(0, 255, 0, 255);
+        else if (!isBot && IsVisible)    Color = IM_COL32(0, 255, 0, 255);
+        else if (!isBot && !IsVisible)   Color = IM_COL32(255, 0, 0, 255);
+        else                             Color = IM_COL32(255, 255, 255, 255);
 
         FVector2D HeadPosition, RootPosition;
         FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
@@ -444,12 +473,34 @@ void DrawESP(ImDrawList* draw) {
 
         float hx = HeadPosition.X * scaleX;
         float hy = HeadPosition.Y * scaleY;
+        float rx = RootPosition.X * scaleX;
+        float ry = RootPosition.Y * scaleY;
 
         if (hx < 0 || hx > glWidth || hy < 0 || hy > glHeight) continue;
 
         if (isLineEsp) {
-            // exact Android line
-            draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
+            draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(hx, hy), Color, 2.0f);
+        }
+
+        // Name + Distance — Android same (25.0f font, RootPosition se, 30px gap)
+        if (isTextEsp) {
+            std::string nameText;
+            std::string distanceText;
+
+            nameText += isBot ? "Bot" : "Player";
+
+            distanceText += (!nameText.empty() ? "  " : "") +
+                            std::to_string(static_cast<int>(Distance)) + "m";
+
+            auto nameTextSize = ImGui::CalcTextSize2(nameText.c_str(), 0, 25.0f);
+            auto distanceTextSize = ImGui::CalcTextSize2(distanceText.c_str(), 0, 25.0f);
+
+            DrawTextWithBorder(draw, nameText,
+                               {rx - (nameTextSize.x / 2), ry},
+                               IM_COL32(0, 90, 182, 255), outlinecolor, 25.0f);
+            DrawTextWithBorder(draw, distanceText,
+                               {rx - (distanceTextSize.x / 2), ry + 30},
+                               IM_COL32(225, 225, 225, 255), outlinecolor, 25.0f);
         }
     }
 }
