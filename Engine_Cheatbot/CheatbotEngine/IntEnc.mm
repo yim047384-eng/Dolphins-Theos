@@ -377,19 +377,24 @@ void DrawESP(ImDrawList* draw) {
 }
 */
 
-// ================= ESP (canvas-jaisa: ProjectWorldToScreen + GetViewportSize + scale) =================
-void DrawESP(ImDrawList* draw) {   
+// ================= ESP (GetViewportSize base, Android jaisi line + watermark) =================
+void DrawESP(ImDrawList* draw) {
     if (glWidth <= 0 || glHeight <= 0 || density <= 0) return;
-    draw->AddText(NULL, ((float)density / 17.0f), {(float)glWidth / 150 + glWidth / 1.3f, 680}, IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
+
+    // Watermark — exact Android line
+    draw->AddText(NULL, ((float)density / 17.0f),
+                  ImVec2((float)glWidth / 150 + glWidth / 1.3f, 680),
+                  IM_COL32(255, 255, 0, 255), "Join Telegram :- @xd_Modz");
+
     if (!localPlayer || !localPlayerController) return;
     if (!IsValidPtr((uintptr_t)localPlayerController)) return;
 
-    // game viewport size (pixels) — canvas ke SizeX/SizeY ke exact equivalent
+    // GetViewportSize — ek baar per frame (loop ke bahar) → no lag
     int vpW = 0, vpH = 0;
     localPlayerController->GetViewportSize(&vpW, &vpH);
     if (vpW <= 1 || vpH <= 1) return;
 
-    float scaleX = glWidth / (float)vpW;
+    float scaleX = glWidth  / (float)vpW;
     float scaleY = glHeight / (float)vpH;
 
     auto Actors = GetActors();
@@ -440,15 +445,14 @@ void DrawESP(ImDrawList* draw) {
         if (!WorldToScreen((uintptr_t)localPlayerController, HeadPos, HeadPosition)) continue;
         if (!WorldToScreen((uintptr_t)localPlayerController, RootPos, RootPosition)) continue;
 
-        // pixels → ImGui points convert
         float hx = HeadPosition.X * scaleX;
         float hy = HeadPosition.Y * scaleY;
 
         if (hx < 0 || hx > glWidth || hy < 0 || hy > glHeight) continue;
 
         if (isLineEsp) {
-            draw->AddLine({(float)glWidth / 2, 0}, ImVec2(hx, hy), Color, 2.0f);
-           // draw->AddLine(ImVec2(screenW / 2.0f, 0), ImVec2(hx, hy), Color, 1.8f);
+            // exact Android line
+            draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
         }
     }
 }
