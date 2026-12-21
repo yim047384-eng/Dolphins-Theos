@@ -377,6 +377,14 @@ void DrawESP(ImDrawList* draw) {
 }
 */
 
+
+ImVec2 ImGui::CalcTextSize2(const char* text, int, float fontSize)
+{
+    ImFont* font = ImGui::GetFont();
+    if (!font || !text) return ImVec2(0, 0);
+    return font->CalcTextSizeA(fontSize, FLT_MAX, 0.0f, text);
+}
+
 ImColor outlinecolor = IM_COL32(10, 10, 10, 255);
 
 void DrawText(ImDrawList *draw, const std::string &text, const FVector2D &position, ImU32 color, float fontSize)
