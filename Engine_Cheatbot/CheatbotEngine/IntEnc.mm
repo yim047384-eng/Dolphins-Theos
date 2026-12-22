@@ -101,6 +101,32 @@ namespace off {
     constexpr uintptr_t MESH                = 0x510;
     constexpr uintptr_t PlayerCameraManager = 0x548;
 }
+// ================= BONE INDICES (tumhare bone list se) =================
+enum BoneIdx {
+    B_Root = 0,
+    B_pelvis = 1,
+    B_spine_01 = 2,
+    B_spine_02 = 3,
+    B_spine_03 = 4,
+    B_neck_01 = 5,
+    B_Head = 6,
+    B_clavicle_l = 11,
+    B_upperarm_l = 12,
+    B_lowerarm_l = 13,
+    B_hand_l = 14,
+    B_clavicle_r = 32,
+    B_upperarm_r = 33,
+    B_lowerarm_r = 34,
+    B_hand_r = 35,
+    B_thigh_l = 53,
+    B_calf_l = 54,
+    B_foot_l = 55,
+    B_ball_l = 56,
+    B_thigh_r = 57,
+    B_calf_r = 58,
+    B_foot_r = 59,
+    B_ball_r = 60,
+};
 
 static uintptr_t image_slide_by_name(const char* name) {
     uint32_t n = _dyld_image_count();
@@ -381,6 +407,65 @@ void DrawESP(ImDrawList* draw) {
 
         if (isLineEsp) {
             draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(hx, hy), Color, 2.0f);
+        }
+
+        // ─── Skeleton (no lag) ───
+        if (isLineEsp) {
+            struct Seg { int a, b; };
+            static const Seg segs[] = {
+                {B_Head, B_neck_01},
+                {B_neck_01, B_spine_03},
+                {B_spine_03, B_spine_02},
+                {B_spine_02, B_spine_01},
+                {B_spine_01, B_pelvis},
+
+                {B_neck_01, B_clavicle_l},
+                {B_clavicle_l, B_upperarm_l},
+                {B_upperarm_l, B_lowerarm_l},
+                {B_lowerarm_l, B_hand_l},
+
+                {B_neck_01, B_clavicle_r},
+                {B_clavicle_r, B_upperarm_r},
+                {B_upperarm_r, B_lowerarm_r},
+                {B_lowerarm_r, B_hand_r},
+
+                {B_pelvis, B_thigh_l},
+                {B_thigh_l, B_calf_l},
+                {B_calf_l, B_foot_l},
+                {B_foot_l, B_ball_l},
+
+                {B_pelvis, B_thigh_r},
+                {B_thigh_r, B_calf_r},
+                {B_calf_r, B_foot_r},
+                {B_foot_r, B_ball_r},
+            };
+
+            for (const auto& s : segs) {
+                FVector pA = GetBonePos((uintptr_t)Player, s.a);
+                FVector pB = GetBonePos((uintptr_t)Player, s.b);
+
+                FVector2D sa, sb;
+                if (!WorldToScreen((uintptr_t)localPlayerController, pA, sa)) continue;
+                if (!WorldToScreen((uintptr_t)localPlayerController, pB, sb)) continue;
+
+                float ax = sa.X * scaleX, ay = sa.Y * scaleY;
+                float bx = sb.X * scaleX, by = sb.Y * scaleY;
+
+                if (ax < 0 || ax > glWidth || ay < 0 || ay > glHeight) continue;
+                if (bx < 0 || bx > glWidth || by < 0 || by > glHeight) continue;
+
+                draw->AddLine(ImVec2(ax, ay), ImVec2(bx, by), Color, 1.8f);
+            }
+
+            // head circle (optional)
+            FVector headW = GetBonePos((uintptr_t)Player, B_Head);
+            FVector2D headS;
+            if (WorldToScreen((uintptr_t)localPlayerController, headW, headS)) {
+                float hx2 = headS.X * scaleX, hy2 = headS.Y * scaleY;
+                if (hx2 >= 0 && hx2 <= glWidth && hy2 >= 0 && hy2 <= glHeight) {
+                    draw->AddCircle(ImVec2(hx2, hy2), 6.0f, Color, 12, 1.8f);
+                }
+            }
         }
 
         if (isTextEsp) {
