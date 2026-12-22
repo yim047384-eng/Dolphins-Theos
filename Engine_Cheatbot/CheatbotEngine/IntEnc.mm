@@ -270,12 +270,15 @@ static D3DMatrix GetMatrix() {
     if (!localPlayerController) return D3DMatrix{};
     if (!IsValidPtr((uintptr_t)localPlayerController)) return D3DMatrix{};
 
-    uintptr_t canvas = safe_read<uintptr_t>((uintptr_t)localPlayerController + 0x500);
-    if (!IsValidPtr(canvas))
-        canvas = safe_read<uintptr_t>((uintptr_t)localPlayerController + 0x540);
-    if (!IsValidPtr(canvas)) return D3DMatrix{};
+    // HUD → DebugCanvas (SDK base, no FindObject/GUObjectArray)
+    auto* controller = (ASTExtraPlayerController*)localPlayerController;
+    auto* hud = (ASurviveHUD*)controller->MyHUD;    // ya controller->MyHUD (SDK field)
+    if (!hud) return D3DMatrix{};
 
-    return safe_read<D3DMatrix>(canvas + 0x270);
+    auto* canvas = hud->DebugCanvas;                 // Canvas* DebugCanvas
+    if (!canvas || !IsValidPtr((uintptr_t)canvas)) return D3DMatrix{};
+
+    return safe_read<D3DMatrix>((uintptr_t)canvas + 0x270);
 }
 bool WorldToScreenPlayer(FVector pos, FVector &screen, int *distance) {
     D3DMatrix viewMatrix = GetMatrix();
