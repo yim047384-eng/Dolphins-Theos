@@ -541,7 +541,7 @@ void DrawESP(ImDrawList* draw) {
     if (glWidth <= 0 || glHeight <= 0) return;
 
     draw->AddText(NULL, 20.0f, ImVec2((float)glWidth / 150 + glWidth / 1.3f, glHeight - 40.0f),
-                  IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
+                  IM_COL32(255, 255, 0, 255), "IOS CheatX");
 
     if (!localPlayer || !localPlayerController) return;
 
@@ -596,6 +596,102 @@ void DrawESP(ImDrawList* draw) {
         if (isLineEsp) {
             draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
         }
+        // ================= SKELETON (Android exact) =================
+if (IsBone) {
+    FVector HeadPosop = GetBonePos((uintptr_t)Player, 6);   // Head
+    HeadPosop.Z -= 5.0f;
+    FVector HeadBoneProjected;
+
+    FVector HeadPosop2 = GetBonePos((uintptr_t)Player, 6);  // Head
+    HeadPosop2.Z += 7.0f;
+    FVector HeadBoneProjected2;
+
+    FVector RootPos = GetBonePos((uintptr_t)Player, 0);     // Root
+    FVector RootBoneProjected;
+
+    FVector neck_01 = GetBonePos((uintptr_t)Player, 5);
+    FVector NeckBonePrijected;
+
+    FVector upper_r = GetBonePos((uintptr_t)Player, 33);    // upperarm_r
+    FVector upper_rPoSC;
+
+    FVector lowerarm_r = GetBonePos((uintptr_t)Player, 34);
+    FVector lowerarm_rPoSC;
+
+    FVector hand_r = GetBonePos((uintptr_t)Player, 35);
+    FVector hand_rPoSC;
+
+    FVector upper_l = GetBonePos((uintptr_t)Player, 12);    // upperarm_l
+    FVector upper_lPoSC;
+
+    FVector lowerarm_l = GetBonePos((uintptr_t)Player, 13);
+    FVector lowerarm_lSC;
+
+    FVector hand_l = GetBonePos((uintptr_t)Player, 14);
+    FVector hand_lPoSC;
+
+    FVector thigh_l = GetBonePos((uintptr_t)Player, 53);
+    FVector thigh_lPoSC;
+
+    FVector calf_l = GetBonePos((uintptr_t)Player, 54);
+    FVector calf_lPoSC;
+
+    FVector foot_l = GetBonePos((uintptr_t)Player, 55);
+    FVector foot_lPoSC;
+
+    FVector thigh_r = GetBonePos((uintptr_t)Player, 57);
+    FVector thigh_rPoSC;
+
+    FVector calf_r = GetBonePos((uintptr_t)Player, 58);
+    FVector calf_rPoSC;
+
+    FVector foot_r = GetBonePos((uintptr_t)Player, 59);
+    FVector foot_rPoSC;
+
+    FVector Pelvis = GetBonePos((uintptr_t)Player, 1);
+    FVector PelvisPoSC;
+
+    if (WorldToScreenBone(HeadPosop, (FVector2D*)&HeadBoneProjected) &&
+        WorldToScreenBone(HeadPosop2, (FVector2D*)&HeadBoneProjected2) &&
+        WorldToScreenBone(upper_r, (FVector2D*)&upper_rPoSC) &&
+        WorldToScreenBone(upper_l, (FVector2D*)&upper_lPoSC) &&
+        WorldToScreenBone(lowerarm_r, (FVector2D*)&lowerarm_rPoSC) &&
+        WorldToScreenBone(hand_r, (FVector2D*)&hand_rPoSC) &&
+        WorldToScreenBone(lowerarm_l, (FVector2D*)&lowerarm_lSC) &&
+        WorldToScreenBone(hand_l, (FVector2D*)&hand_lPoSC) &&
+        WorldToScreenBone(thigh_l, (FVector2D*)&thigh_lPoSC) &&
+        WorldToScreenBone(calf_l, (FVector2D*)&calf_lPoSC) &&
+        WorldToScreenBone(foot_l, (FVector2D*)&foot_lPoSC) &&
+        WorldToScreenBone(thigh_r, (FVector2D*)&thigh_rPoSC) &&
+        WorldToScreenBone(calf_r, (FVector2D*)&calf_rPoSC) &&
+        WorldToScreenBone(foot_r, (FVector2D*)&foot_rPoSC) &&
+        WorldToScreenBone(neck_01, (FVector2D*)&NeckBonePrijected) &&
+        WorldToScreenBone(Pelvis, (FVector2D*)&PelvisPoSC) &&
+        WorldToScreenBone(RootPos, (FVector2D*)&RootBoneProjected))
+    {
+        draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, Screen.Z / 15, Color, 0, 2.0f);
+
+        draw->AddLine({upper_rPoSC.X, upper_rPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
+        draw->AddLine({upper_lPoSC.X, upper_lPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
+
+        draw->AddLine({upper_rPoSC.X, upper_rPoSC.Y}, {lowerarm_rPoSC.X, lowerarm_rPoSC.Y}, Color, 2.0f);
+        draw->AddLine({lowerarm_rPoSC.X, lowerarm_rPoSC.Y}, {hand_rPoSC.X, hand_rPoSC.Y}, Color, 2.0f);
+
+        draw->AddLine({upper_lPoSC.X, upper_lPoSC.Y}, {lowerarm_lSC.X, lowerarm_lSC.Y}, Color, 2.0f);
+        draw->AddLine({lowerarm_lSC.X, lowerarm_lSC.Y}, {hand_lPoSC.X, hand_lPoSC.Y}, Color, 2.0f);
+
+        draw->AddLine({thigh_rPoSC.X, thigh_rPoSC.Y}, {thigh_lPoSC.X, thigh_lPoSC.Y}, Color, 2.0f);
+
+        draw->AddLine({thigh_lPoSC.X, thigh_lPoSC.Y}, {calf_lPoSC.X, calf_lPoSC.Y}, Color, 2.0f);
+        draw->AddLine({calf_lPoSC.X, calf_lPoSC.Y}, {foot_lPoSC.X, foot_lPoSC.Y}, Color, 2.0f);
+
+        draw->AddLine({thigh_rPoSC.X, thigh_rPoSC.Y}, {calf_rPoSC.X, calf_rPoSC.Y}, Color, 2.0f);
+        draw->AddLine({calf_rPoSC.X, calf_rPoSC.Y}, {foot_rPoSC.X, foot_rPoSC.Y}, Color, 2.0f);
+
+        draw->AddLine({NeckBonePrijected.X, NeckBonePrijected.Y}, {PelvisPoSC.X, PelvisPoSC.Y}, Color, 2.0f);
+        draw->AddLine({NeckBonePrijected.X, NeckBonePrijected.Y}, {HeadBoneProjected.X, HeadBoneProjected.Y}, Color, 2.0f);
+    }
+}
 
         // name + distance
         if (isTextEsp) {
@@ -617,24 +713,7 @@ void DrawESP(ImDrawList* draw) {
         }
 
         // skeleton
-        if (IsBone) {
-            struct Seg { int a, b; };
-            static const Seg segs[] = {
-                {6, 5}, {5, 4}, {4, 3}, {3, 2}, {2, 1},
-                {5, 11}, {11, 12}, {12, 13}, {13, 14},
-                {5, 32}, {32, 33}, {33, 34}, {34, 35},
-                {1, 53}, {53, 54}, {54, 55}, {55, 56},
-                {1, 57}, {57, 58}, {58, 59}, {59, 60},
-            };
-            for (const auto& s : segs) {
-                FVector pA = GetBonePos((uintptr_t)Player, s.a);
-                FVector pB = GetBonePos((uintptr_t)Player, s.b);
-                FVector2D sa{}, sb{};
-                if (!WorldToScreenBone(pA, &sa)) continue;
-                if (!WorldToScreenBone(pB, &sb)) continue;
-                draw->AddLine(ImVec2(sa.X, sa.Y), ImVec2(sb.X, sb.Y), Color, 1.8f);
-            }
-        }
+        
     }
 }
 
