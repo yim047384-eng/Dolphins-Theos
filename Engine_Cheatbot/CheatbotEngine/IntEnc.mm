@@ -543,7 +543,7 @@ void DrawESP(ImDrawList* draw) {
     if (glWidth <= 0 || glHeight <= 0) return;
 
     draw->AddText(NULL, 20.0f, ImVec2((float)glWidth / 150 + glWidth / 1.3f, glHeight - 40.0f),
-                  IM_COL32(255, 255, 0, 255), "IOS CheatX");
+                  IM_COL32(255, 0, 0, 255), "OnyrixCheat IOS BGMI ");
 
     if (!localPlayer || !localPlayerController) return;
 
@@ -578,17 +578,25 @@ void DrawESP(ImDrawList* draw) {
         else if (!isBot && !IsVisible)   Color = IM_COL32(255, 0, 0, 255);
         else                             Color = IM_COL32(255, 255, 255, 255);
 
-        float Distance = localPlayer->GetDistanceTo(Player) / 100.0f;
-        if (Distance > 500.0f) continue;
+        // ─── Distance — OLD wala (hisLoc/myLoc + sqrtf) ───
+        auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(hisRoot)) continue;
+        FVector hisLoc = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
+
+        auto myRoot = safe_read<uintptr_t>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(myRoot)) continue;
+        FVector myLoc = safe_read<FVector>(myRoot + off::SCENE_WORLDLOCATION);
+
+        float dx = hisLoc.X - myLoc.X;
+        float dy = hisLoc.Y - myLoc.Y;
+        float dz = hisLoc.Z - myLoc.Z;
+        float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
+        if (Distance > 500.f) continue;
 
         FVector Screen;
         int distanceX;
-        // PlayerPos — tumhare SDK offset se (SCENE_WORLDLOCATION = 0x220)
-        auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
-        if (!IsValidPtr(hisRoot)) continue;
-        FVector PlayerPos = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
-        if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX))
-         continue;
+        FVector PlayerPos = hisLoc;
+        if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
 
         // head/root positions
         FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
@@ -598,12 +606,42 @@ void DrawESP(ImDrawList* draw) {
         if (!WorldToScreenBone(HeadPos, &HeadPosition)) continue;
         if (!WorldToScreenBone(RootPos, &RootPosition)) continue;
 
-        // line
+        // ─── Line ───
         if (isLineEsp) {
             draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
         }
-        // ================= SKELETON (Android exact) =================
-if (IsBone) {
+        // ================= CLEAN WHITE CORNER BOX (Canvas exact) =================
+    if (isLineEsp) {
+    float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
+    float extraHeight = baseHeight * 0.1f;
+
+    float height = baseHeight + extraHeight;
+    float width  = baseHeight * 0.55f;
+
+    float x = HeadPosition.X - (width / 2.f);
+    float y = HeadPosition.Y - extraHeight;
+
+    ImU32 MainColor = IM_COL32(255, 255, 255, 255);
+    float line = 1.4f;
+    float corner = width * 0.25f;
+
+    // TOP LEFT
+    draw->AddLine(ImVec2(x, y), ImVec2(x + corner, y), MainColor, line);
+    draw->AddLine(ImVec2(x, y), ImVec2(x, y + corner), MainColor, line);
+
+    // TOP RIGHT
+    draw->AddLine(ImVec2(x + width - corner, y), ImVec2(x + width, y), MainColor, line);
+    draw->AddLine(ImVec2(x + width, y), ImVec2(x + width, y + corner), MainColor, line);
+
+    // BOTTOM LEFT
+    draw->AddLine(ImVec2(x, y + height - corner), ImVec2(x, y + height), MainColor, line);
+    draw->AddLine(ImVec2(x, y + height), ImVec2(x + corner, y + height), MainColor, line);
+
+    // BOTTOM RIGHT
+    draw->AddLine(ImVec2(x + width - corner, y + height), ImVec2(x + width, y + height), MainColor, line);
+    draw->AddLine(ImVec2(x + width, y + height - corner), ImVec2(x + width, y + height), MainColor, line);
+}
+        if (IsBone) {
     FVector HeadPosop = GetBonePos((uintptr_t)Player, 6);   // Head
     HeadPosop.Z -= 5.0f;
     FVector HeadBoneProjected;
@@ -699,29 +737,51 @@ if (IsBone) {
     }
 }
 
-        // name + distance
-        if (isTextEsp) {
-            std::string nameText;
-            std::string distanceText;
-            nameText += isBot ? "Bot" : "Friend";
-            distanceText += (!nameText.empty() ? "  " : "") +
-                            std::to_string(static_cast<int>(Distance)) + "m";
+        // ─── Health Bar — Android exact ───
+        if (isHpBarEsp) {
+            float MaxHP = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
+            float health = safe_read<float>((uintptr_t)Player + off::HEALTH);
+            float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
 
-            auto nameTextSize = ImGui::CalcTextSize2(nameText.c_str(), 0, 15.0f);
-            auto distanceTextSize = ImGui::CalcTextSize2(distanceText.c_str(), 0, 15.0f);
+            ImU32 Black  = IM_COL32(0, 0, 0, 255);
+            ImU32 Green  = IM_COL32(0, 255, 0, 255);
+            ImU32 Yellow = IM_COL32(255, 255, 0, 255);
+            ImU32 Red    = IM_COL32(255, 0, 0, 255);
 
-            DrawTextWithBorder(draw, nameText,
-                               {RootPosition.X - (nameTextSize.x / 2), RootPosition.Y},
-                               IM_COL32(0, 90, 182, 255), outlinecolor, 15.0f);
-            DrawTextWithBorder(draw, distanceText,
-                               {RootPosition.X - (distanceTextSize.x / 2), RootPosition.Y + 30},
-                               IM_COL32(225, 225, 225, 255), outlinecolor, 15.0f);
+            DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5), Black);
+            if (health > 70.0f)
+                DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, Green);
+            else if (health > 30.0f && health <= 70.0f)
+                DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, Yellow);
+            else if (health > 0.0f && health <= 30.0f)
+                DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, Red);
+            else if (health <= 0.0f)
+                DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * KnockHealth / MaxHP, Red);
         }
 
-        // skeleton
-        
+        // ─── Name + Distance ───
+        // ================= NAME + DISTANCE (size 15.0f) =================
+if (isTextEsp) {
+    ImU32 MainYellow   = IM_COL32(255, 255, 0, 255);
+    ImU32 MainBlue     = IM_COL32(0, 191, 255, 255);
+    ImU32 MainWhite    = IM_COL32(255, 255, 255, 255);
+    ImU32 strokeBlack  = IM_COL32(0, 0, 0, 46);
+
+    std::string playerName = isBot ? "Robot" : "Player";
+    ImU32 nameColor = isBot ? MainBlue : MainYellow;
+
+    auto nameSize = ImGui::CalcTextSize2(playerName.c_str(), 0, 15.0f);
+    FVector2D NamePos = { RootPosition.X - (nameSize.x / 2), RootPosition.Y + 15.0f };
+    DrawTextWithBorder(draw, playerName, NamePos, nameColor, strokeBlack, 15.0f);
+
+    std::string distText = std::to_string(static_cast<int>(Distance)) + "M";
+    auto distSize = ImGui::CalcTextSize2(distText.c_str(), 0, 15.0f);
+    FVector2D DistPos = { RootPosition.X - (distSize.x / 2), RootPosition.Y + 35.0f };
+    DrawTextWithBorder(draw, distText, DistPos, MainWhite, strokeBlack, 15.0f);
+        }
     }
 }
+
 
 // ================= MENU VIEW (touch pass-through) =================
 @interface MenuMTKView : MTKView
