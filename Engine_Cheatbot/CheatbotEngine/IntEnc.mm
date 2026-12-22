@@ -234,7 +234,7 @@ inline bool isObjectPlayer(uintptr_t addr) {
 }
 
 // ================= WORLD TO SCREEN =================
-
+/*
 bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
     if (!slide) return false;
@@ -249,6 +249,56 @@ bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& Scre
     ScreenPos.Y = out[1];
 
     return result;
+}
+*/
+// ================= View Matrix WorldToScreen (Android exact) =================
+struct D3DMatrix {
+    float _11, _12, _13, _14;
+    float _21, _22, _23, _24;
+    float _31, _32, _33, _34;
+    float _41, _42, _43, _44;
+};
+
+static D3DMatrix GetMatrix() {
+    static UCanvas* Canvas = nullptr;
+    if (!Canvas) Canvas = UObject::FindObject<UCanvas>("Canvas Transient.DebugCanvasObject");
+    if (!Canvas) return D3DMatrix{};
+    return safe_read<D3DMatrix>((uintptr_t)Canvas + 0x270);
+}
+
+bool WorldToScreenPlayer(FVector pos, FVector &screen, int *distance) {
+    D3DMatrix viewMatrix = GetMatrix();
+    screen = {};
+    *distance = 0;
+
+    float screenW = (viewMatrix._14 * pos.X) + (viewMatrix._24 * pos.Y) + (viewMatrix._34 * pos.Z + viewMatrix._44);
+    if (screenW < 0.0001f) return false;
+
+    *distance = (screenW / 100);
+    float screenY = (viewMatrix._12 * pos.X) + (viewMatrix._22 * pos.Y) + (viewMatrix._32 * (pos.Z + 85) + viewMatrix._42);
+    float screenX = (viewMatrix._11 * pos.X) + (viewMatrix._21 * pos.Y) + (viewMatrix._31 * pos.Z + viewMatrix._41);
+    screen.Y = (glHeight / 2.f) - (glHeight / 2.f) * screenY / screenW;
+    screen.X = (glWidth / 2.f) + (glWidth / 2.f) * screenX / screenW;
+    float y1 = (glHeight / 2.f) - (viewMatrix._12 * pos.X + viewMatrix._22 * pos.Y + viewMatrix._32 * (pos.Z - 95) + viewMatrix._42) * (glHeight / 2.f) / screenW;
+    screen.Z = y1 - screen.Y;
+
+    return !(screen.X == 0 && screen.Y == 0 && screen.Z == 0);
+}
+
+bool WorldToScreenBone(FVector Position, FVector2D *Screen) {
+    D3DMatrix ViewMatrix = GetMatrix();
+
+    float ScreenW = (ViewMatrix._14 * Position.X) + (ViewMatrix._24 * Position.Y) + (ViewMatrix._34 * Position.Z + ViewMatrix._44);
+    if (ScreenW < 0.0001f) return false;
+
+    ScreenW = 1 / ScreenW;
+    float SightX = (glWidth / 2);
+    float SightY = (glHeight / 2);
+
+    Screen->X = SightX + (ViewMatrix._11 * Position.X + ViewMatrix._21 * Position.Y + ViewMatrix._31 * Position.Z + ViewMatrix._41) * ScreenW * SightX;
+    Screen->Y = SightY - (ViewMatrix._12 * Position.X + ViewMatrix._22 * Position.Y + ViewMatrix._32 * Position.Z + ViewMatrix._42) * ScreenW * SightY;
+
+    return true;
 }
 
 FVector GetBonePos(uintptr_t addr, int Idx) {
@@ -330,6 +380,7 @@ void DrawTextWithBorder(ImDrawList *draw, const std::string &text, const FVector
     DrawText(draw, text, position, textColor, fontSize);
 }
 
+/*
 // ================= ESP — SAME (working) =================
 void DrawESP(ImDrawList* draw) {
     if (glWidth <= 0 || glHeight <= 0) return;
@@ -482,6 +533,107 @@ void DrawESP(ImDrawList* draw) {
             DrawTextWithBorder(draw, distanceText,
                                {rx - (distanceTextSize.x / 2), ry + 30},
                                IM_COL32(225, 225, 225, 255), outlinecolor, 25.0f);
+        }
+    }
+}*/
+
+void DrawESP(ImDrawList* draw) {
+    if (glWidth <= 0 || glHeight <= 0) return;
+
+    draw->AddText(NULL, 20.0f, ImVec2((float)glWidth / 150 + glWidth / 1.3f, glHeight - 40.0f),
+                  IM_COL32(255, 255, 0, 255), "Join Telegram :- @Noob_Modz");
+
+    if (!localPlayer || !localPlayerController) return;
+
+    auto Actors = GetActors();
+    for (auto& Actor : Actors) {
+        if (!Actor) continue;
+        if (!isObjectPlayer((uintptr_t)Actor)) continue;
+
+        auto Player = (ASTExtraPlayerCharacter*)Actor;
+        if (Player == localPlayer) continue;
+
+        uint32_t lKey  = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_PLAYERKEY);
+        uint32_t lTeam = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_TEAMID);
+        uint32_t pKey  = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_PLAYERKEY);
+        uint32_t pTeam = safe_read<uint32_t>((uintptr_t)Player + off::CHAR_TEAMID);
+        bool dead   = safe_read<bool>((uintptr_t)Player + off::BDEAD);
+        bool hidden = safe_read<bool>((uintptr_t)Player + off::BHIDDEN);
+        bool isBot  = safe_read<bool>((uintptr_t)Player + off::BENSURE);
+
+        if (pKey == lKey || pTeam == lTeam || dead || hidden) continue;
+
+        FVector HeadBone = GetBonePos((uintptr_t)Player, 6);
+        uintptr_t CameraManager = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::PlayerCameraManager);
+        bool IsVisible = false;
+        if (IsValidPtr(CameraManager)) {
+            IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
+        }
+
+        ImU32 Color;
+        if (isBot && IsVisible)          Color = IM_COL32(0, 255, 0, 255);
+        else if (!isBot && IsVisible)    Color = IM_COL32(0, 255, 0, 255);
+        else if (!isBot && !IsVisible)   Color = IM_COL32(255, 0, 0, 255);
+        else                             Color = IM_COL32(255, 255, 255, 255);
+
+        float Distance = localPlayer->GetDistanceTo(Player) / 100.0f;
+        if (Distance > 500.0f) continue;
+
+        // PlayerPos — tumhare SDK offset se (SCENE_WORLDLOCATION = 0x220)
+        auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(hisRoot)) continue;
+        FVector PlayerPos = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
+
+        // head/root positions
+        FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
+        FVector RootPos = GetBonePos((uintptr_t)Player, 0);
+
+        FVector2D HeadPosition{}, RootPosition{};
+        if (!WorldToScreenBone(HeadPos, &HeadPosition)) continue;
+        if (!WorldToScreenBone(RootPos, &RootPosition)) continue;
+
+        // line
+        if (isLineEsp) {
+            draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
+        }
+
+        // name + distance
+        if (isTextEsp) {
+            std::string nameText;
+            std::string distanceText;
+            nameText += isBot ? "Bot" : "Player";
+            distanceText += (!nameText.empty() ? "  " : "") +
+                            std::to_string(static_cast<int>(Distance)) + "m";
+
+            auto nameTextSize = ImGui::CalcTextSize2(nameText.c_str(), 0, 25.0f);
+            auto distanceTextSize = ImGui::CalcTextSize2(distanceText.c_str(), 0, 25.0f);
+
+            DrawTextWithBorder(draw, nameText,
+                               {RootPosition.X - (nameTextSize.x / 2), RootPosition.Y},
+                               IM_COL32(0, 90, 182, 255), outlinecolor, 25.0f);
+            DrawTextWithBorder(draw, distanceText,
+                               {RootPosition.X - (distanceTextSize.x / 2), RootPosition.Y + 30},
+                               IM_COL32(225, 225, 225, 255), outlinecolor, 25.0f);
+        }
+
+        // skeleton
+        if (IsBone) {
+            struct Seg { int a, b; };
+            static const Seg segs[] = {
+                {6, 5}, {5, 4}, {4, 3}, {3, 2}, {2, 1},
+                {5, 11}, {11, 12}, {12, 13}, {13, 14},
+                {5, 32}, {32, 33}, {33, 34}, {34, 35},
+                {1, 53}, {53, 54}, {54, 55}, {55, 56},
+                {1, 57}, {57, 58}, {58, 59}, {59, 60},
+            };
+            for (const auto& s : segs) {
+                FVector pA = GetBonePos((uintptr_t)Player, s.a);
+                FVector pB = GetBonePos((uintptr_t)Player, s.b);
+                FVector2D sa{}, sb{};
+                if (!WorldToScreenBone(pA, &sa)) continue;
+                if (!WorldToScreenBone(pB, &sb)) continue;
+                draw->AddLine(ImVec2(sa.X, sa.Y), ImVec2(sb.X, sb.Y), Color, 1.8f);
+            }
         }
     }
 }
