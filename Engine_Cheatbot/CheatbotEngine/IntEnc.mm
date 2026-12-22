@@ -259,13 +259,24 @@ struct D3DMatrix {
     float _41, _42, _43, _44;
 };
 
-static D3DMatrix GetMatrix() {
+/*static D3DMatrix GetMatrix() {
     static UCanvas* Canvas = nullptr;
     if (!Canvas) Canvas = UObject::FindObject<UCanvas>("Canvas Transient.DebugCanvasObject");
     if (!Canvas) return D3DMatrix{};
     return safe_read<D3DMatrix>((uintptr_t)Canvas + 0x270);
-}
+}*/
 
+static D3DMatrix GetMatrix() {
+    if (!localPlayerController) return D3DMatrix{};
+    if (!IsValidPtr((uintptr_t)localPlayerController)) return D3DMatrix{};
+
+    uintptr_t canvas = safe_read<uintptr_t>((uintptr_t)localPlayerController + 0x500);
+    if (!IsValidPtr(canvas))
+        canvas = safe_read<uintptr_t>((uintptr_t)localPlayerController + 0x540);
+    if (!IsValidPtr(canvas)) return D3DMatrix{};
+
+    return safe_read<D3DMatrix>(canvas + 0x270);
+}
 bool WorldToScreenPlayer(FVector pos, FVector &screen, int *distance) {
     D3DMatrix viewMatrix = GetMatrix();
     screen = {};
