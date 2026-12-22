@@ -267,6 +267,25 @@ struct D3DMatrix {
 }*/
 
 static D3DMatrix GetMatrix() {
+    if (!localPlayer) return D3DMatrix{};
+
+    // Android exact — g_LocalPlayer->Controller->CastToPlayerController()->MyHUD
+    auto* controller = localPlayer->Controller;
+    if (!controller || !IsValidPtr((uintptr_t)controller)) return D3DMatrix{};
+
+    auto* pc = controller->CastToPlayerController();
+    if (!pc) return D3DMatrix{};
+
+    auto* hud = (ASurviveHUD*)pc->MyHUD;
+    if (!hud) return D3DMatrix{};
+
+    auto* canvas = hud->DebugCanvas;
+    if (!canvas || !IsValidPtr((uintptr_t)canvas)) return D3DMatrix{};
+
+    return safe_read<D3DMatrix>((uintptr_t)canvas + 0x270);
+}
+/*
+static D3DMatrix GetMatrix() {
     if (!localPlayerController) return D3DMatrix{};
     if (!IsValidPtr((uintptr_t)localPlayerController)) return D3DMatrix{};
 
@@ -279,7 +298,8 @@ static D3DMatrix GetMatrix() {
     if (!canvas || !IsValidPtr((uintptr_t)canvas)) return D3DMatrix{};
 
     return safe_read<D3DMatrix>((uintptr_t)canvas + 0x270);
-}
+}*/
+
 bool WorldToScreenPlayer(FVector pos, FVector &screen, int *distance) {
     D3DMatrix viewMatrix = GetMatrix();
     screen = {};
