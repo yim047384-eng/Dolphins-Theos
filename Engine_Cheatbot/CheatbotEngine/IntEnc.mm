@@ -312,6 +312,7 @@ bool WorldToScreenBone(FVector Position, FVector2D *Screen) {
     return true;
 }
 
+
 FVector GetBonePos(uintptr_t addr, int Idx) {
     if (!IsValidPtr(addr)) return {};
     uintptr_t Mesh = safe_read<uintptr_t>(addr + 0x510);
