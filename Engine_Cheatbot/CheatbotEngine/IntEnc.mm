@@ -259,46 +259,13 @@ struct D3DMatrix {
     float _41, _42, _43, _44;
 };
 
-/*static D3DMatrix GetMatrix() {
+static D3DMatrix GetMatrix() {
     static UCanvas* Canvas = nullptr;
     if (!Canvas) Canvas = UObject::FindObject<UCanvas>("Canvas Transient.DebugCanvasObject");
     if (!Canvas) return D3DMatrix{};
     return safe_read<D3DMatrix>((uintptr_t)Canvas + 0x270);
-}*/
-
-static D3DMatrix GetMatrix() {
-    if (!localPlayer) return D3DMatrix{};
-
-    // Android exact — g_LocalPlayer->Controller->CastToPlayerController()->MyHUD
-    auto* controller = localPlayer->Controller;
-    if (!controller || !IsValidPtr((uintptr_t)controller)) return D3DMatrix{};
-
-    auto* pc = controller->CastToPlayerController();
-    if (!pc) return D3DMatrix{};
-
-    auto* hud = (ASurviveHUD*)pc->MyHUD;
-    if (!hud) return D3DMatrix{};
-
-    auto* canvas = hud->DebugCanvas;
-    if (!canvas || !IsValidPtr((uintptr_t)canvas)) return D3DMatrix{};
-
-    return safe_read<D3DMatrix>((uintptr_t)canvas + 0x270);
 }
-/*
-static D3DMatrix GetMatrix() {
-    if (!localPlayerController) return D3DMatrix{};
-    if (!IsValidPtr((uintptr_t)localPlayerController)) return D3DMatrix{};
 
-    // HUD → DebugCanvas (SDK base, no FindObject/GUObjectArray)
-    auto* controller = (ASTExtraPlayerController*)localPlayerController;
-    auto* hud = (ASurviveHUD*)controller->MyHUD;    // ya controller->MyHUD (SDK field)
-    if (!hud) return D3DMatrix{};
-
-    auto* canvas = hud->DebugCanvas;                 // Canvas* DebugCanvas
-    if (!canvas || !IsValidPtr((uintptr_t)canvas)) return D3DMatrix{};
-
-    return safe_read<D3DMatrix>((uintptr_t)canvas + 0x270);
-}*/
 
 bool WorldToScreenPlayer(FVector pos, FVector &screen, int *distance) {
     D3DMatrix viewMatrix = GetMatrix();
@@ -736,19 +703,19 @@ if (IsBone) {
         if (isTextEsp) {
             std::string nameText;
             std::string distanceText;
-            nameText += isBot ? "Bot" : "Player";
+            nameText += isBot ? "Bot" : "Friend";
             distanceText += (!nameText.empty() ? "  " : "") +
                             std::to_string(static_cast<int>(Distance)) + "m";
 
-            auto nameTextSize = ImGui::CalcTextSize2(nameText.c_str(), 0, 25.0f);
-            auto distanceTextSize = ImGui::CalcTextSize2(distanceText.c_str(), 0, 25.0f);
+            auto nameTextSize = ImGui::CalcTextSize2(nameText.c_str(), 0, 15.0f);
+            auto distanceTextSize = ImGui::CalcTextSize2(distanceText.c_str(), 0, 15.0f);
 
             DrawTextWithBorder(draw, nameText,
                                {RootPosition.X - (nameTextSize.x / 2), RootPosition.Y},
-                               IM_COL32(0, 90, 182, 255), outlinecolor, 25.0f);
+                               IM_COL32(0, 90, 182, 255), outlinecolor, 15.0f);
             DrawTextWithBorder(draw, distanceText,
                                {RootPosition.X - (distanceTextSize.x / 2), RootPosition.Y + 30},
-                               IM_COL32(225, 225, 225, 255), outlinecolor, 25.0f);
+                               IM_COL32(225, 225, 225, 255), outlinecolor, 15.0f);
         }
 
         // skeleton
