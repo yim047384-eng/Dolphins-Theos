@@ -590,10 +590,14 @@ void DrawESP(ImDrawList* draw) {
         float Distance = localPlayer->GetDistanceTo(Player) / 100.0f;
         if (Distance > 500.0f) continue;
 
+        FVector Screen;
+        int distanceX;
         // PlayerPos — tumhare SDK offset se (SCENE_WORLDLOCATION = 0x220)
         auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
         if (!IsValidPtr(hisRoot)) continue;
         FVector PlayerPos = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
+        if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX))
+         continue;
 
         // head/root positions
         FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
