@@ -630,17 +630,15 @@ void DrawESP(ImDrawList* draw) {
             draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
         }
 
-        // ─── White corner box (vmatrix — Screen.Z) ───
-        if (Is3Dbox) {
-    // without vmatrix — bones se (health bar ke same baseHeight)
+    if (isLineEsp) {
     float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
     if (baseHeight < 1.0f) baseHeight = 1.0f;
 
-    float height = baseHeight + baseHeight * 0.1f;
-    float width  = baseHeight * 0.55f;
+    float height = (baseHeight + baseHeight * 0.1f) * 1.15f;  // thoda upar-neeche badha
+    float width  = baseHeight * 0.55f * 1.15f;                // side se bhi badha
 
     float x = HeadPosition.X - (width / 2.f);
-    float y = HeadPosition.Y - (baseHeight * 0.1f);
+    float y = HeadPosition.Y - (height - baseHeight) * 0.5f;  // center align (top/bottom equal)
 
     ImU32 MainColor = IM_COL32(255, 255, 255, 255);
     float line = 1.4f;
@@ -658,6 +656,43 @@ void DrawESP(ImDrawList* draw) {
     draw->AddLine(ImVec2(x + width - corner, y + height), ImVec2(x + width, y + height), MainColor, line);
     draw->AddLine(ImVec2(x + width, y + height - corner), ImVec2(x + width, y + height), MainColor, line);
 }
+
+    if (isHpBarEsp) {
+    float MaxHP       = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
+    float health      = safe_read<float>((uintptr_t)Player + off::HEALTH);
+    float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
+
+    ImU32 Black  = IM_COL32(0, 0, 0, 255);
+    ImU32 Green  = IM_COL32(0, 255, 0, 255);
+    ImU32 Yellow = IM_COL32(255, 255, 0, 255);
+    ImU32 Red    = IM_COL32(255, 0, 0, 255);
+
+    float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
+    if (baseHeight < 1.0f) baseHeight = 1.0f;
+
+    float boxH = (baseHeight + baseHeight * 0.1f) * 1.15f;
+    float top  = HeadPosition.Y - (boxH - baseHeight) * 0.5f;
+    float bot  = top + boxH;
+
+    float thick = 2.0f;                    // patli bar (kam motai)
+    float barX = HeadPosition.X - (boxH / 4.0f) - thick - 4.0f;
+
+    DrawFilledRectangle(draw, barX, bot, thick, boxH, Black);
+
+    if (MaxHP > 0.0f) {
+        if (health > 70.0f)
+            DrawFilledRectangle(draw, barX, bot, thick, boxH * health / MaxHP, Green);
+        else if (health > 30.0f && health <= 70.0f)
+            DrawFilledRectangle(draw, barX, bot, thick, boxH * health / MaxHP, Yellow);
+        else if (health > 0.0f && health <= 30.0f)
+            DrawFilledRectangle(draw, barX, bot, thick, boxH * health / MaxHP, Red);
+        else
+            DrawFilledRectangle(draw, barX, bot, thick, boxH * KnockHealth / MaxHP, Red);
+    }
+}
+
+        // ─── White corner box (vmatrix — Screen.Z) ───
+ 
 
         // ─── Skeleton (vmatrix — Android exact) ───
         if (IsBone) {
@@ -731,43 +766,6 @@ void DrawESP(ImDrawList* draw) {
                 draw->AddLine({NeckBonePrijected.X, NeckBonePrijected.Y}, {HeadBoneProjected.X, HeadBoneProjected.Y}, Color, 2.0f);
             }
         }
-
-        // ─── Health Bar — WITHOUT vmatrix, exactly box height (head→foot) ───
-// ─── Health Bar — WITHOUT vmatrix, box ke exact corners ke beech ───
-// ─── Health Bar — box ke exact corners (top → bottom), without vmatrix ───
-if (isHpBarEsp) {
-    float MaxHP       = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
-    float health      = safe_read<float>((uintptr_t)Player + off::HEALTH);
-    float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
-
-    ImU32 Black  = IM_COL32(0, 0, 0, 255);
-    ImU32 Green  = IM_COL32(0, 255, 0, 255);
-    ImU32 Yellow = IM_COL32(255, 255, 0, 255);
-    ImU32 Red    = IM_COL32(255, 0, 0, 255);
-
-    // box ke same variables (jaisa box code me hai)
-    float baseHeight  = fabsf(RootPosition.Y - HeadPosition.Y);
-    float extraHeight = baseHeight * 0.1f;
-    float boxHeight   = baseHeight + extraHeight;
-    float boxTop      = HeadPosition.Y - extraHeight;
-    float boxBottom   = boxTop + boxHeight;          // = HeadPosition.Y + baseHeight
-
-    float barX = HeadPosition.X - (boxHeight / 4.0f) - 4.0f;
-    float barY = boxBottom;                          // bottom = box ka bottom corner
-
-    DrawFilledRectangle(draw, barX, barY, 3, boxHeight, Black);
-
-    if (MaxHP > 0.0f) {
-        if (health > 70.0f)
-            DrawFilledRectangle(draw, barX, barY, 3, boxHeight * health / MaxHP, Green);
-        else if (health > 30.0f && health <= 70.0f)
-            DrawFilledRectangle(draw, barX, barY, 3, boxHeight * health / MaxHP, Yellow);
-        else if (health > 0.0f && health <= 30.0f)
-            DrawFilledRectangle(draw, barX, barY, 3, boxHeight * health / MaxHP, Red);
-        else
-            DrawFilledRectangle(draw, barX, barY, 3, boxHeight * KnockHealth / MaxHP, Red);
-    }
-}
 
         // ─── Name + Distance (15.0f) ───
         if (isTextEsp) {
