@@ -554,6 +554,7 @@ void DrawESP(ImDrawList* draw) {
     }
 }*/
 
+
 void DrawESP(ImDrawList* draw) {
     if (glWidth <= 0 || glHeight <= 0) return;
 
@@ -580,20 +581,7 @@ void DrawESP(ImDrawList* draw) {
 
         if (pKey == lKey || pTeam == lTeam || dead || hidden) continue;
 
-        FVector HeadBone = GetBonePos((uintptr_t)Player, 6);
-        uintptr_t CameraManager = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::PlayerCameraManager);
-        bool IsVisible = false;
-        if (IsValidPtr(CameraManager)) {
-            IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
-        }
-
-        ImU32 Color;
-        if (isBot && IsVisible)          Color = IM_COL32(0, 255, 0, 255);
-        else if (!isBot && IsVisible)    Color = IM_COL32(0, 255, 0, 255);
-        else if (!isBot && !IsVisible)   Color = IM_COL32(255, 0, 0, 255);
-        else                             Color = IM_COL32(255, 255, 255, 255);
-
-        // ─── Distance — OLD wala (hisLoc/myLoc + sqrtf) ───
+        // ─── Distance (old sqrtf, early skip) ───
         auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
         if (!IsValidPtr(hisRoot)) continue;
         FVector hisLoc = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
@@ -608,13 +596,22 @@ void DrawESP(ImDrawList* draw) {
         float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
         if (Distance > 500.f) continue;
 
-        FVector Screen;
-        int distanceX;
-        FVector PlayerPos = hisLoc;
-        if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
+        // ─── Visibility (LOS) ───
+        FVector HeadBone = GetBonePos((uintptr_t)Player, 6);
+        uintptr_t CameraManager = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::PlayerCameraManager);
+        bool IsVisible = false;
+        if (IsValidPtr(CameraManager)) {
+            IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
+        }
 
-        // head/root positions
-        FVector HeadPos = GetBonePos((uintptr_t)Player, 6);
+        ImU32 Color;
+        if (isBot && IsVisible)          Color = IM_COL32(0, 255, 0, 255);
+        else if (!isBot && IsVisible)    Color = IM_COL32(0, 255, 0, 255);
+        else if (!isBot && !IsVisible)   Color = IM_COL32(255, 0, 0, 255);
+        else                             Color = IM_COL32(255, 255, 255, 255);
+
+        // ─── Head / Root screen (ek hi baar) ───
+        FVector HeadPos = HeadBone;   // already nikala
         FVector RootPos = GetBonePos((uintptr_t)Player, 0);
 
         FVector2D HeadPosition{}, RootPosition{};
@@ -625,181 +622,155 @@ void DrawESP(ImDrawList* draw) {
         if (isLineEsp) {
             draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
         }
-        // ================= CLEAN WHITE CORNER BOX (Canvas exact) =================
-    if (isLineEsp) {
-    float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
-    float extraHeight = baseHeight * 0.1f;
 
-    float height = baseHeight + extraHeight;
-    float width  = baseHeight * 0.55f;
+        // ─── White corner box (head→foot height) ───
+        if (Is3Dbox) {
+            float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
+            if (baseHeight < 1.0f) baseHeight = 1.0f;
+            float height = baseHeight;
+            float width  = baseHeight * 0.55f;
 
-    float x = HeadPosition.X - (width / 2.f);
-    float y = HeadPosition.Y - extraHeight;
+            float x = HeadPosition.X - (width / 2.f);
+            float y = HeadPosition.Y;
 
-    ImU32 MainColor = IM_COL32(255, 255, 255, 255);
-    float line = 1.4f;
-    float corner = width * 0.25f;
+            ImU32 MainColor = IM_COL32(255, 255, 255, 255);
+            float line = 1.4f;
+            float corner = width * 0.25f;
 
-    // TOP LEFT
-    draw->AddLine(ImVec2(x, y), ImVec2(x + corner, y), MainColor, line);
-    draw->AddLine(ImVec2(x, y), ImVec2(x, y + corner), MainColor, line);
+            draw->AddLine(ImVec2(x, y), ImVec2(x + corner, y), MainColor, line);
+            draw->AddLine(ImVec2(x, y), ImVec2(x, y + corner), MainColor, line);
 
-    // TOP RIGHT
-    draw->AddLine(ImVec2(x + width - corner, y), ImVec2(x + width, y), MainColor, line);
-    draw->AddLine(ImVec2(x + width, y), ImVec2(x + width, y + corner), MainColor, line);
+            draw->AddLine(ImVec2(x + width - corner, y), ImVec2(x + width, y), MainColor, line);
+            draw->AddLine(ImVec2(x + width, y), ImVec2(x + width, y + corner), MainColor, line);
 
-    // BOTTOM LEFT
-    draw->AddLine(ImVec2(x, y + height - corner), ImVec2(x, y + height), MainColor, line);
-    draw->AddLine(ImVec2(x, y + height), ImVec2(x + corner, y + height), MainColor, line);
+            draw->AddLine(ImVec2(x, y + height - corner), ImVec2(x, y + height), MainColor, line);
+            draw->AddLine(ImVec2(x, y + height), ImVec2(x + corner, y + height), MainColor, line);
 
-    // BOTTOM RIGHT
-    draw->AddLine(ImVec2(x + width - corner, y + height), ImVec2(x + width, y + height), MainColor, line);
-    draw->AddLine(ImVec2(x + width, y + height - corner), ImVec2(x + width, y + height), MainColor, line);
-}
+            draw->AddLine(ImVec2(x + width - corner, y + height), ImVec2(x + width, y + height), MainColor, line);
+            draw->AddLine(ImVec2(x + width, y + height - corner), ImVec2(x + width, y + height), MainColor, line);
+        }
+
+        // ─── Skeleton (Android exact) ───
         if (IsBone) {
-    FVector HeadPosop = GetBonePos((uintptr_t)Player, 6);   // Head
-    HeadPosop.Z -= 5.0f;
-    FVector HeadBoneProjected;
+            FVector HeadPosop = HeadBone;  HeadPosop.Z -= 5.0f;
+            FVector HeadBoneProjected;
+            FVector HeadPosop2 = HeadBone; HeadPosop2.Z += 7.0f;
+            FVector HeadBoneProjected2;
 
-    FVector HeadPosop2 = GetBonePos((uintptr_t)Player, 6);  // Head
-    HeadPosop2.Z += 7.0f;
-    FVector HeadBoneProjected2;
+            FVector neck_01 = GetBonePos((uintptr_t)Player, 5);
+            FVector NeckBonePrijected;
+            FVector upper_r = GetBonePos((uintptr_t)Player, 33);
+            FVector upper_rPoSC;
+            FVector lowerarm_r = GetBonePos((uintptr_t)Player, 34);
+            FVector lowerarm_rPoSC;
+            FVector hand_r = GetBonePos((uintptr_t)Player, 35);
+            FVector hand_rPoSC;
+            FVector upper_l = GetBonePos((uintptr_t)Player, 12);
+            FVector upper_lPoSC;
+            FVector lowerarm_l = GetBonePos((uintptr_t)Player, 13);
+            FVector lowerarm_lSC;
+            FVector hand_l = GetBonePos((uintptr_t)Player, 14);
+            FVector hand_lPoSC;
+            FVector thigh_l = GetBonePos((uintptr_t)Player, 53);
+            FVector thigh_lPoSC;
+            FVector calf_l = GetBonePos((uintptr_t)Player, 54);
+            FVector calf_lPoSC;
+            FVector foot_l = GetBonePos((uintptr_t)Player, 55);
+            FVector foot_lPoSC;
+            FVector thigh_r = GetBonePos((uintptr_t)Player, 57);
+            FVector thigh_rPoSC;
+            FVector calf_r = GetBonePos((uintptr_t)Player, 58);
+            FVector calf_rPoSC;
+            FVector foot_r = GetBonePos((uintptr_t)Player, 59);
+            FVector foot_rPoSC;
+            FVector Pelvis = GetBonePos((uintptr_t)Player, 1);
+            FVector PelvisPoSC;
+            FVector RootBoneProjected;
 
-    FVector RootPos = GetBonePos((uintptr_t)Player, 0);     // Root
-    FVector RootBoneProjected;
+            if (WorldToScreenBone(HeadPosop, (FVector2D*)&HeadBoneProjected) &&
+                WorldToScreenBone(HeadPosop2, (FVector2D*)&HeadBoneProjected2) &&
+                WorldToScreenBone(upper_r, (FVector2D*)&upper_rPoSC) &&
+                WorldToScreenBone(upper_l, (FVector2D*)&upper_lPoSC) &&
+                WorldToScreenBone(lowerarm_r, (FVector2D*)&lowerarm_rPoSC) &&
+                WorldToScreenBone(hand_r, (FVector2D*)&hand_rPoSC) &&
+                WorldToScreenBone(lowerarm_l, (FVector2D*)&lowerarm_lSC) &&
+                WorldToScreenBone(hand_l, (FVector2D*)&hand_lPoSC) &&
+                WorldToScreenBone(thigh_l, (FVector2D*)&thigh_lPoSC) &&
+                WorldToScreenBone(calf_l, (FVector2D*)&calf_lPoSC) &&
+                WorldToScreenBone(foot_l, (FVector2D*)&foot_lPoSC) &&
+                WorldToScreenBone(thigh_r, (FVector2D*)&thigh_rPoSC) &&
+                WorldToScreenBone(calf_r, (FVector2D*)&calf_rPoSC) &&
+                WorldToScreenBone(foot_r, (FVector2D*)&foot_rPoSC) &&
+                WorldToScreenBone(neck_01, (FVector2D*)&NeckBonePrijected) &&
+                WorldToScreenBone(Pelvis, (FVector2D*)&PelvisPoSC) &&
+                WorldToScreenBone(RootPos, (FVector2D*)&RootBoneProjected))
+            {
+                draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, baseHeight / 15.0f, Color, 0, 2.0f);
 
-    FVector neck_01 = GetBonePos((uintptr_t)Player, 5);
-    FVector NeckBonePrijected;
+                draw->AddLine({upper_rPoSC.X, upper_rPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
+                draw->AddLine({upper_lPoSC.X, upper_lPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
+                draw->AddLine({upper_rPoSC.X, upper_rPoSC.Y}, {lowerarm_rPoSC.X, lowerarm_rPoSC.Y}, Color, 2.0f);
+                draw->AddLine({lowerarm_rPoSC.X, lowerarm_rPoSC.Y}, {hand_rPoSC.X, hand_rPoSC.Y}, Color, 2.0f);
+                draw->AddLine({upper_lPoSC.X, upper_lPoSC.Y}, {lowerarm_lSC.X, lowerarm_lSC.Y}, Color, 2.0f);
+                draw->AddLine({lowerarm_lSC.X, lowerarm_lSC.Y}, {hand_lPoSC.X, hand_lPoSC.Y}, Color, 2.0f);
+                draw->AddLine({thigh_rPoSC.X, thigh_rPoSC.Y}, {thigh_lPoSC.X, thigh_lPoSC.Y}, Color, 2.0f);
+                draw->AddLine({thigh_lPoSC.X, thigh_lPoSC.Y}, {calf_lPoSC.X, calf_lPoSC.Y}, Color, 2.0f);
+                draw->AddLine({calf_lPoSC.X, calf_lPoSC.Y}, {foot_lPoSC.X, foot_lPoSC.Y}, Color, 2.0f);
+                draw->AddLine({thigh_rPoSC.X, thigh_rPoSC.Y}, {calf_rPoSC.X, calf_rPoSC.Y}, Color, 2.0f);
+                draw->AddLine({calf_rPoSC.X, calf_rPoSC.Y}, {foot_rPoSC.X, foot_rPoSC.Y}, Color, 2.0f);
+                draw->AddLine({NeckBonePrijected.X, NeckBonePrijected.Y}, {PelvisPoSC.X, PelvisPoSC.Y}, Color, 2.0f);
+                draw->AddLine({NeckBonePrijected.X, NeckBonePrijected.Y}, {HeadBoneProjected.X, HeadBoneProjected.Y}, Color, 2.0f);
+            }
+        }
 
-    FVector upper_r = GetBonePos((uintptr_t)Player, 33);    // upperarm_r
-    FVector upper_rPoSC;
+        // ─── Health bar — without matrix (head→foot height) ───
+        if (isHpBarEsp) {
+            float MaxHP      = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
+            float health     = safe_read<float>((uintptr_t)Player + off::HEALTH);
+            float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
 
-    FVector lowerarm_r = GetBonePos((uintptr_t)Player, 34);
-    FVector lowerarm_rPoSC;
+            ImU32 Black  = IM_COL32(0, 0, 0, 255);
+            ImU32 Green  = IM_COL32(0, 255, 0, 255);
+            ImU32 Yellow = IM_COL32(255, 255, 0, 255);
+            ImU32 Red    = IM_COL32(255, 0, 0, 255);
 
-    FVector hand_r = GetBonePos((uintptr_t)Player, 35);
-    FVector hand_rPoSC;
+            float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
+            if (baseHeight < 1.0f) baseHeight = 1.0f;
+            float barX = HeadPosition.X - (baseHeight / 4.0f) - 4.0f;
+            float barY = RootPosition.Y;   // bottom = foot
 
-    FVector upper_l = GetBonePos((uintptr_t)Player, 12);    // upperarm_l
-    FVector upper_lPoSC;
+            DrawFilledRectangle(draw, barX, barY, 3, baseHeight, Black);
 
-    FVector lowerarm_l = GetBonePos((uintptr_t)Player, 13);
-    FVector lowerarm_lSC;
+            if (MaxHP > 0.0f) {
+                if (health > 70.0f)
+                    DrawFilledRectangle(draw, barX, barY, 3, baseHeight * health / MaxHP, Green);
+                else if (health > 30.0f && health <= 70.0f)
+                    DrawFilledRectangle(draw, barX, barY, 3, baseHeight * health / MaxHP, Yellow);
+                else if (health > 0.0f && health <= 30.0f)
+                    DrawFilledRectangle(draw, barX, barY, 3, baseHeight * health / MaxHP, Red);
+                else
+                    DrawFilledRectangle(draw, barX, barY, 3, baseHeight * KnockHealth / MaxHP, Red);
+            }
+        }
 
-    FVector hand_l = GetBonePos((uintptr_t)Player, 14);
-    FVector hand_lPoSC;
+        // ─── Name + Distance (15.0f) ───
+        if (isTextEsp) {
+            ImU32 MainYellow   = IM_COL32(255, 255, 0, 255);
+            ImU32 MainBlue     = IM_COL32(0, 191, 255, 255);
+            ImU32 MainWhite    = IM_COL32(255, 255, 255, 255);
+            ImU32 strokeBlack  = IM_COL32(0, 0, 0, 46);
 
-    FVector thigh_l = GetBonePos((uintptr_t)Player, 53);
-    FVector thigh_lPoSC;
+            std::string playerName = isBot ? "Robot" : "Player";
+            ImU32 nameColor = isBot ? MainBlue : MainYellow;
 
-    FVector calf_l = GetBonePos((uintptr_t)Player, 54);
-    FVector calf_lPoSC;
+            auto nameSize = ImGui::CalcTextSize2(playerName.c_str(), 0, 15.0f);
+            FVector2D NamePos = { RootPosition.X - (nameSize.x / 2), RootPosition.Y + 15.0f };
+            DrawTextWithBorder(draw, playerName, NamePos, nameColor, strokeBlack, 15.0f);
 
-    FVector foot_l = GetBonePos((uintptr_t)Player, 55);
-    FVector foot_lPoSC;
-
-    FVector thigh_r = GetBonePos((uintptr_t)Player, 57);
-    FVector thigh_rPoSC;
-
-    FVector calf_r = GetBonePos((uintptr_t)Player, 58);
-    FVector calf_rPoSC;
-
-    FVector foot_r = GetBonePos((uintptr_t)Player, 59);
-    FVector foot_rPoSC;
-
-    FVector Pelvis = GetBonePos((uintptr_t)Player, 1);
-    FVector PelvisPoSC;
-
-    if (WorldToScreenBone(HeadPosop, (FVector2D*)&HeadBoneProjected) &&
-        WorldToScreenBone(HeadPosop2, (FVector2D*)&HeadBoneProjected2) &&
-        WorldToScreenBone(upper_r, (FVector2D*)&upper_rPoSC) &&
-        WorldToScreenBone(upper_l, (FVector2D*)&upper_lPoSC) &&
-        WorldToScreenBone(lowerarm_r, (FVector2D*)&lowerarm_rPoSC) &&
-        WorldToScreenBone(hand_r, (FVector2D*)&hand_rPoSC) &&
-        WorldToScreenBone(lowerarm_l, (FVector2D*)&lowerarm_lSC) &&
-        WorldToScreenBone(hand_l, (FVector2D*)&hand_lPoSC) &&
-        WorldToScreenBone(thigh_l, (FVector2D*)&thigh_lPoSC) &&
-        WorldToScreenBone(calf_l, (FVector2D*)&calf_lPoSC) &&
-        WorldToScreenBone(foot_l, (FVector2D*)&foot_lPoSC) &&
-        WorldToScreenBone(thigh_r, (FVector2D*)&thigh_rPoSC) &&
-        WorldToScreenBone(calf_r, (FVector2D*)&calf_rPoSC) &&
-        WorldToScreenBone(foot_r, (FVector2D*)&foot_rPoSC) &&
-        WorldToScreenBone(neck_01, (FVector2D*)&NeckBonePrijected) &&
-        WorldToScreenBone(Pelvis, (FVector2D*)&PelvisPoSC) &&
-        WorldToScreenBone(RootPos, (FVector2D*)&RootBoneProjected))
-    {
-        draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, Screen.Z / 15, Color, 0, 2.0f);
-
-        draw->AddLine({upper_rPoSC.X, upper_rPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
-        draw->AddLine({upper_lPoSC.X, upper_lPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
-
-        draw->AddLine({upper_rPoSC.X, upper_rPoSC.Y}, {lowerarm_rPoSC.X, lowerarm_rPoSC.Y}, Color, 2.0f);
-        draw->AddLine({lowerarm_rPoSC.X, lowerarm_rPoSC.Y}, {hand_rPoSC.X, hand_rPoSC.Y}, Color, 2.0f);
-
-        draw->AddLine({upper_lPoSC.X, upper_lPoSC.Y}, {lowerarm_lSC.X, lowerarm_lSC.Y}, Color, 2.0f);
-        draw->AddLine({lowerarm_lSC.X, lowerarm_lSC.Y}, {hand_lPoSC.X, hand_lPoSC.Y}, Color, 2.0f);
-
-        draw->AddLine({thigh_rPoSC.X, thigh_rPoSC.Y}, {thigh_lPoSC.X, thigh_lPoSC.Y}, Color, 2.0f);
-
-        draw->AddLine({thigh_lPoSC.X, thigh_lPoSC.Y}, {calf_lPoSC.X, calf_lPoSC.Y}, Color, 2.0f);
-        draw->AddLine({calf_lPoSC.X, calf_lPoSC.Y}, {foot_lPoSC.X, foot_lPoSC.Y}, Color, 2.0f);
-
-        draw->AddLine({thigh_rPoSC.X, thigh_rPoSC.Y}, {calf_rPoSC.X, calf_rPoSC.Y}, Color, 2.0f);
-        draw->AddLine({calf_rPoSC.X, calf_rPoSC.Y}, {foot_rPoSC.X, foot_rPoSC.Y}, Color, 2.0f);
-
-        draw->AddLine({NeckBonePrijected.X, NeckBonePrijected.Y}, {PelvisPoSC.X, PelvisPoSC.Y}, Color, 2.0f);
-        draw->AddLine({NeckBonePrijected.X, NeckBonePrijected.Y}, {HeadBoneProjected.X, HeadBoneProjected.Y}, Color, 2.0f);
-    }
-}
-
-        // ─── Health Bar — Android exact ───
-        // ================= HEALTH BAR (Android exact, Screen.Z base) =================
-if (isHpBarEsp) {
-    float MaxHP      = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
-    float health     = safe_read<float>((uintptr_t)Player + off::HEALTH);
-    float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
-
-    ImU32 Black  = IM_COL32(0, 0, 0, 255);
-    ImU32 Green  = IM_COL32(0, 255, 0, 255);
-    ImU32 Yellow = IM_COL32(255, 255, 0, 255);
-    ImU32 Red    = IM_COL32(255, 0, 0, 255);
-
-    DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5), Black);
-
-    if (health > 70.0f) {
-        DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, Green);
-    }
-    if (health > 30.0f && health <= 70.0f) {
-        DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, Yellow);
-    }
-    if (health > 0.0f && health <= 30.0f) {
-        DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, Red);
-    }
-    if (health <= 0.0f) {
-        DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * KnockHealth / MaxHP, Red);
-    }
-}
-        
-
-        // ─── Name + Distance ───
-        // ================= NAME + DISTANCE (size 15.0f) =================
-if (isTextEsp) {
-    ImU32 MainYellow   = IM_COL32(255, 255, 0, 255);
-    ImU32 MainBlue     = IM_COL32(0, 191, 255, 255);
-    ImU32 MainWhite    = IM_COL32(255, 255, 255, 255);
-    ImU32 strokeBlack  = IM_COL32(0, 0, 0, 46);
-
-    std::string playerName = isBot ? "Robot" : "Player";
-    ImU32 nameColor = isBot ? MainBlue : MainYellow;
-
-    auto nameSize = ImGui::CalcTextSize2(playerName.c_str(), 0, 15.0f);
-    FVector2D NamePos = { RootPosition.X - (nameSize.x / 2), RootPosition.Y + 15.0f };
-    DrawTextWithBorder(draw, playerName, NamePos, nameColor, strokeBlack, 15.0f);
-
-    std::string distText = std::to_string(static_cast<int>(Distance)) + "M";
-    auto distSize = ImGui::CalcTextSize2(distText.c_str(), 0, 15.0f);
-    FVector2D DistPos = { RootPosition.X - (distSize.x / 2), RootPosition.Y + 30.0f };
-    DrawTextWithBorder(draw, distText, DistPos, MainWhite, strokeBlack, 15.0f);
+            std::string distText = std::to_string(static_cast<int>(Distance)) + "M";
+            auto distSize = ImGui::CalcTextSize2(distText.c_str(), 0, 15.0f);
+            FVector2D DistPos = { RootPosition.X - (distSize.x / 2), RootPosition.Y + 30.0f };
+            DrawTextWithBorder(draw, distText, DistPos, MainWhite, strokeBlack, 15.0f);
         }
     }
 }
