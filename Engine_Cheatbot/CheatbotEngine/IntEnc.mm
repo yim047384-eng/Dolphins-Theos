@@ -705,7 +705,8 @@ void DrawESP(ImDrawList* draw) {
                 WorldToScreenBone(Pelvis, (FVector2D*)&PelvisPoSC) &&
                 WorldToScreenBone(RootPos, (FVector2D*)&RootBoneProjected))
             {
-                draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, baseHeight / 15.0f, Color, 0, 2.0f);
+                draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, Screen.Z / 15, Color, 0, 2.0f);
+               // draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, baseHeight / 15.0f, Color, 0, 2.0f);
 
                 draw->AddLine({upper_rPoSC.X, upper_rPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
                 draw->AddLine({upper_lPoSC.X, upper_lPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
