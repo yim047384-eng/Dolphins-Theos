@@ -733,6 +733,7 @@ void DrawESP(ImDrawList* draw) {
 
         // ─── Health Bar — WITHOUT vmatrix, exactly box height (head→foot) ───
 // ─── Health Bar — WITHOUT vmatrix, box ke exact corners ke beech ───
+// ─── Health Bar — box ke exact corners (top → bottom), without vmatrix ───
 if (isHpBarEsp) {
     float MaxHP       = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
     float health      = safe_read<float>((uintptr_t)Player + off::HEALTH);
@@ -743,16 +744,15 @@ if (isHpBarEsp) {
     ImU32 Yellow = IM_COL32(255, 255, 0, 255);
     ImU32 Red    = IM_COL32(255, 0, 0, 255);
 
-    // box ke exact corners (bones se, no vmatrix)
-    float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
-    if (baseHeight < 1.0f) baseHeight = 1.0f;
-
-    float boxTop    = HeadPosition.Y;    // box ka upar corner
-    float boxBottom = HeadPosition.Y + baseHeight;   // box ka neeche corner
-    float boxHeight = boxBottom - boxTop;            // = baseHeight
+    // box ke same variables (jaisa box code me hai)
+    float baseHeight  = fabsf(RootPosition.Y - HeadPosition.Y);
+    float extraHeight = baseHeight * 0.1f;
+    float boxHeight   = baseHeight + extraHeight;
+    float boxTop      = HeadPosition.Y - extraHeight;
+    float boxBottom   = boxTop + boxHeight;          // = HeadPosition.Y + baseHeight
 
     float barX = HeadPosition.X - (boxHeight / 4.0f) - 4.0f;
-    float barY = boxBottom;              // bottom = box ka neeche corner
+    float barY = boxBottom;                          // bottom = box ka bottom corner
 
     DrawFilledRectangle(draw, barX, barY, 3, boxHeight, Black);
 
