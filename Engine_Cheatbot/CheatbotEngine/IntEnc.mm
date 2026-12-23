@@ -632,31 +632,32 @@ void DrawESP(ImDrawList* draw) {
 
         // ─── White corner box (vmatrix — Screen.Z) ───
         if (Is3Dbox) {
-            float baseHeight = Screen.Z;
-            if (baseHeight < 1.0f) baseHeight = 1.0f;
+    // without vmatrix — bones se (health bar ke same baseHeight)
+    float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
+    if (baseHeight < 1.0f) baseHeight = 1.0f;
 
-            float height = baseHeight + baseHeight * 0.1f;
-            float width  = baseHeight * 0.55f;
+    float height = baseHeight + baseHeight * 0.1f;
+    float width  = baseHeight * 0.55f;
 
-            float x = Screen.X - (width / 2.f);
-            float y = Screen.Y - (baseHeight * 0.1f);
+    float x = HeadPosition.X - (width / 2.f);
+    float y = HeadPosition.Y - (baseHeight * 0.1f);
 
-            ImU32 MainColor = IM_COL32(255, 255, 255, 255);
-            float line = 1.4f;
-            float corner = width * 0.25f;
+    ImU32 MainColor = IM_COL32(255, 255, 255, 255);
+    float line = 1.4f;
+    float corner = width * 0.25f;
 
-            draw->AddLine(ImVec2(x, y), ImVec2(x + corner, y), MainColor, line);
-            draw->AddLine(ImVec2(x, y), ImVec2(x, y + corner), MainColor, line);
+    draw->AddLine(ImVec2(x, y), ImVec2(x + corner, y), MainColor, line);
+    draw->AddLine(ImVec2(x, y), ImVec2(x, y + corner), MainColor, line);
 
-            draw->AddLine(ImVec2(x + width - corner, y), ImVec2(x + width, y), MainColor, line);
-            draw->AddLine(ImVec2(x + width, y), ImVec2(x + width, y + corner), MainColor, line);
+    draw->AddLine(ImVec2(x + width - corner, y), ImVec2(x + width, y), MainColor, line);
+    draw->AddLine(ImVec2(x + width, y), ImVec2(x + width, y + corner), MainColor, line);
 
-            draw->AddLine(ImVec2(x, y + height - corner), ImVec2(x, y + height), MainColor, line);
-            draw->AddLine(ImVec2(x, y + height), ImVec2(x + corner, y + height), MainColor, line);
+    draw->AddLine(ImVec2(x, y + height - corner), ImVec2(x, y + height), MainColor, line);
+    draw->AddLine(ImVec2(x, y + height), ImVec2(x + corner, y + height), MainColor, line);
 
-            draw->AddLine(ImVec2(x + width - corner, y + height), ImVec2(x + width, y + height), MainColor, line);
-            draw->AddLine(ImVec2(x + width, y + height - corner), ImVec2(x + width, y + height), MainColor, line);
-        }
+    draw->AddLine(ImVec2(x + width - corner, y + height), ImVec2(x + width, y + height), MainColor, line);
+    draw->AddLine(ImVec2(x + width, y + height - corner), ImVec2(x + width, y + height), MainColor, line);
+}
 
         // ─── Skeleton (vmatrix — Android exact) ───
         if (IsBone) {
