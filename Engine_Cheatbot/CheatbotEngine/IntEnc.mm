@@ -753,26 +753,33 @@ void DrawESP(ImDrawList* draw) {
 }
 
         // ─── Health Bar — Android exact ───
-        if (isHpBarEsp) {
-            float MaxHP = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
-            float health = safe_read<float>((uintptr_t)Player + off::HEALTH);
-            float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
+        // ================= HEALTH BAR (Android exact, Screen.Z base) =================
+if (isHpBarEsp) {
+    float MaxHP      = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
+    float health     = safe_read<float>((uintptr_t)Player + off::HEALTH);
+    float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
 
-            ImU32 Black  = IM_COL32(0, 0, 0, 255);
-            ImU32 Green  = IM_COL32(0, 255, 0, 255);
-            ImU32 Yellow = IM_COL32(255, 255, 0, 255);
-            ImU32 Red    = IM_COL32(255, 0, 0, 255);
+    ImU32 Black  = IM_COL32(0, 0, 0, 255);
+    ImU32 Green  = IM_COL32(0, 255, 0, 255);
+    ImU32 Yellow = IM_COL32(255, 255, 0, 255);
+    ImU32 Red    = IM_COL32(255, 0, 0, 255);
 
-            DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5), Black);
-            if (health > 70.0f)
-                DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, Green);
-            else if (health > 30.0f && health <= 70.0f)
-                DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, Yellow);
-            else if (health > 0.0f && health <= 30.0f)
-                DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, Red);
-            else if (health <= 0.0f)
-                DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * KnockHealth / MaxHP, Red);
-        }
+    DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5), Black);
+
+    if (health > 70.0f) {
+        DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, Green);
+    }
+    if (health > 30.0f && health <= 70.0f) {
+        DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, Yellow);
+    }
+    if (health > 0.0f && health <= 30.0f) {
+        DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * health / MaxHP, Red);
+    }
+    if (health <= 0.0f) {
+        DrawFilledRectangle(draw, Screen.X - (Screen.Z / 4) - 4, (Screen.Y - 5) + (Screen.Z + 5), 3, (Screen.Z + 5) * KnockHealth / MaxHP, Red);
+    }
+}
+        
 
         // ─── Name + Distance ───
         // ================= NAME + DISTANCE (size 15.0f) =================
@@ -791,7 +798,7 @@ if (isTextEsp) {
 
     std::string distText = std::to_string(static_cast<int>(Distance)) + "M";
     auto distSize = ImGui::CalcTextSize2(distText.c_str(), 0, 15.0f);
-    FVector2D DistPos = { RootPosition.X - (distSize.x / 2), RootPosition.Y + 35.0f };
+    FVector2D DistPos = { RootPosition.X - (distSize.x / 2), RootPosition.Y + 30.0f };
     DrawTextWithBorder(draw, distText, DistPos, MainWhite, strokeBlack, 15.0f);
         }
     }
