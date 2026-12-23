@@ -565,6 +565,8 @@ void DrawESP(ImDrawList* draw) {
 
     if (!localPlayer || !localPlayerController) return;
 
+    int totalEnemies = 0, totalBots = 0;
+
     auto Actors = GetActors();
     for (auto& Actor : Actors) {
         if (!Actor) continue;
@@ -612,13 +614,7 @@ void DrawESP(ImDrawList* draw) {
         float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
         if (Distance > 500.f) continue;
 
-        // ─── Screen (WorldToScreenPlayer — box/skeleton ke liye, vmatrix) ───
-        FVector Screen;
-        int distanceX;
-        FVector PlayerPos = hisLoc;
-        if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
-
-        // ─── Head / Root screen (vmatrix) ───
+        // ─── Head / Root screen (bones, no vmatrix Screen.Z) ───
         FVector HeadPos = HeadBone;
         FVector RootPos = GetBonePos((uintptr_t)Player, 0);
 
@@ -630,76 +626,75 @@ void DrawESP(ImDrawList* draw) {
         if (isLineEsp) {
             draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
         }
-        
 
-    if (isLineEsp) {
-    float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
-    if (baseHeight < 1.0f) baseHeight = 1.0f;
+        // ─── Box (without vmatrix — bones) ───
+        if (Is3Dbox) {
+            float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
+            if (baseHeight < 1.0f) baseHeight = 1.0f;
 
-    float height = (baseHeight + baseHeight * 0.1f) * 1.15f;  // thoda upar-neeche badha
-    float width  = baseHeight * 0.55f * 1.15f;                // side se bhi badha
+            float height = (baseHeight + baseHeight * 0.1f) * 1.15f;
+            float width  = baseHeight * 0.55f * 1.15f;
 
-    float x = HeadPosition.X - (width / 2.f);
-    float y = HeadPosition.Y - (height - baseHeight) * 0.5f;  // center align (top/bottom equal)
+            float x = HeadPosition.X - (width / 2.f);
+            float y = HeadPosition.Y - (height - baseHeight) * 0.5f;
 
-    ImU32 MainColor = IM_COL32(255, 255, 255, 255);
-    float line = 1.4f;
-    float corner = width * 0.25f;
+            ImU32 MainColor = IM_COL32(255, 255, 255, 255);
+            float line = 1.4f;
+            float corner = width * 0.25f;
 
-    draw->AddLine(ImVec2(x, y), ImVec2(x + corner, y), MainColor, line);
-    draw->AddLine(ImVec2(x, y), ImVec2(x, y + corner), MainColor, line);
+            draw->AddLine(ImVec2(x, y), ImVec2(x + corner, y), MainColor, line);
+            draw->AddLine(ImVec2(x, y), ImVec2(x, y + corner), MainColor, line);
 
-    draw->AddLine(ImVec2(x + width - corner, y), ImVec2(x + width, y), MainColor, line);
-    draw->AddLine(ImVec2(x + width, y), ImVec2(x + width, y + corner), MainColor, line);
+            draw->AddLine(ImVec2(x + width - corner, y), ImVec2(x + width, y), MainColor, line);
+            draw->AddLine(ImVec2(x + width, y), ImVec2(x + width, y + corner), MainColor, line);
 
-    draw->AddLine(ImVec2(x, y + height - corner), ImVec2(x, y + height), MainColor, line);
-    draw->AddLine(ImVec2(x, y + height), ImVec2(x + corner, y + height), MainColor, line);
+            draw->AddLine(ImVec2(x, y + height - corner), ImVec2(x, y + height), MainColor, line);
+            draw->AddLine(ImVec2(x, y + height), ImVec2(x + corner, y + height), MainColor, line);
 
-    draw->AddLine(ImVec2(x + width - corner, y + height), ImVec2(x + width, y + height), MainColor, line);
-    draw->AddLine(ImVec2(x + width, y + height - corner), ImVec2(x + width, y + height), MainColor, line);
-}
+            draw->AddLine(ImVec2(x + width - corner, y + height), ImVec2(x + width, y + height), MainColor, line);
+            draw->AddLine(ImVec2(x + width, y + height - corner), ImVec2(x + width, y + height), MainColor, line);
+        }
 
-    if (isHpBarEsp) {
-    float MaxHP       = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
-    float health      = safe_read<float>((uintptr_t)Player + off::HEALTH);
-    float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
+        // ─── Health Bar (without vmatrix — bones) ───
+        if (isHpBarEsp) {
+            float MaxHP       = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
+            float health      = safe_read<float>((uintptr_t)Player + off::HEALTH);
+            float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
 
-    ImU32 Black  = IM_COL32(0, 0, 0, 255);
-    ImU32 Green  = IM_COL32(0, 255, 0, 255);
-    ImU32 Yellow = IM_COL32(255, 255, 0, 255);
-    ImU32 Red    = IM_COL32(255, 0, 0, 255);
+            ImU32 Black  = IM_COL32(0, 0, 0, 255);
+            ImU32 Green  = IM_COL32(0, 255, 0, 255);
+            ImU32 Yellow = IM_COL32(255, 255, 0, 255);
+            ImU32 Red    = IM_COL32(255, 0, 0, 255);
 
-    float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
-    if (baseHeight < 1.0f) baseHeight = 1.0f;
+            float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
+            if (baseHeight < 1.0f) baseHeight = 1.0f;
 
-    float boxH = (baseHeight + baseHeight * 0.1f) * 1.15f;
-    float top  = HeadPosition.Y - (boxH - baseHeight) * 0.5f;
-    float bot  = top + boxH;
+            float boxH = (baseHeight + baseHeight * 0.1f) * 1.15f;
+            float top  = HeadPosition.Y - (boxH - baseHeight) * 0.5f;
+            float bot  = top + boxH;
 
-    float thick = 2.0f;                    // patli bar (kam motai)
-    float barX = HeadPosition.X - (boxH / 4.0f) - thick - 4.0f;
+            float thick = 2.0f;
+            float barX = HeadPosition.X - (boxH / 4.0f) - thick - 4.0f;
 
-    DrawFilledRectangle(draw, barX, bot, thick, boxH, Black);
+            DrawFilledRectangle(draw, barX, bot, thick, boxH, Black);
 
-    if (MaxHP > 0.0f) {
-        if (health > 70.0f)
-            DrawFilledRectangle(draw, barX, bot, thick, boxH * health / MaxHP, Green);
-        else if (health > 30.0f && health <= 70.0f)
-            DrawFilledRectangle(draw, barX, bot, thick, boxH * health / MaxHP, Yellow);
-        else if (health > 0.0f && health <= 30.0f)
-            DrawFilledRectangle(draw, barX, bot, thick, boxH * health / MaxHP, Red);
-        else
-            DrawFilledRectangle(draw, barX, bot, thick, boxH * KnockHealth / MaxHP, Red);
-    }
-}
+            if (MaxHP > 0.0f) {
+                if (health > 70.0f)
+                    DrawFilledRectangle(draw, barX, bot, thick, boxH * health / MaxHP, Green);
+                else if (health > 30.0f && health <= 70.0f)
+                    DrawFilledRectangle(draw, barX, bot, thick, boxH * health / MaxHP, Yellow);
+                else if (health > 0.0f && health <= 30.0f)
+                    DrawFilledRectangle(draw, barX, bot, thick, boxH * health / MaxHP, Red);
+                else
+                    DrawFilledRectangle(draw, barX, bot, thick, boxH * KnockHealth / MaxHP, Red);
+            }
+        }
 
-        // ─── White corner box (vmatrix — Screen.Z) ───
- 
-
-        // ─── Skeleton (vmatrix — Android exact) ───
+        // ─── Skeleton (without vmatrix — bones) ───
         if (IsBone) {
             float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
             if (baseHeight < 1.0f) baseHeight = 1.0f;
+
             FVector HeadPosop = HeadBone;  HeadPosop.Z -= 5.0f;
             FVector HeadBoneProjected;
             FVector HeadPosop2 = HeadBone; HeadPosop2.Z += 7.0f;
@@ -753,7 +748,6 @@ void DrawESP(ImDrawList* draw) {
                 WorldToScreenBone(Pelvis, (FVector2D*)&PelvisPoSC) &&
                 WorldToScreenBone(RootPos, (FVector2D*)&RootBoneProjected))
             {
-                //draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, Screen.Z / 15.0f, Color, 0, 2.0f);
                 draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, baseHeight / 15.0f, Color, 0, 2.0f);
 
                 draw->AddLine({upper_rPoSC.X, upper_rPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
@@ -791,6 +785,31 @@ void DrawESP(ImDrawList* draw) {
             FVector2D DistPos = { RootPosition.X - (distSize.x / 2), RootPosition.Y + 30.0f };
             DrawTextWithBorder(draw, distText, DistPos, MainWhite, strokeBlack, 15.0f);
         }
+
+        if (isBot) totalBots++; else totalEnemies++;
+    }
+
+    // ─── Enemy counter (transparent white bg, thick green border) ───
+    if (totalEnemies + totalBots > 0) {
+        ImGui::SetNextWindowPos(ImVec2(static_cast<float>(glWidth) / 2, 100), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+        ImGui::SetNextWindowSize(ImVec2(210.0f, 35.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 5.0f);
+        ImGui::Begin("x", 0, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove);
+
+        ImVec2 windowPos = ImGui::GetWindowPos();
+        ImVec2 windowSize = ImGui::GetWindowSize();
+
+        // transparent white bg
+        draw->AddRectFilled(windowPos, ImVec2(windowPos.x + windowSize.x, windowPos.y + windowSize.y),
+                            IM_COL32(255, 255, 255, 35), 5.0f);
+
+        // thick green border
+        draw->AddRect(windowPos, ImVec2(windowPos.x + windowSize.x, windowPos.y + windowSize.y),
+                      IM_COL32(0, 255, 0, 255), 5.0f, 0, 3.5f);
+
+        ImGui::Text(" Total enemy around you : %d ", totalEnemies + totalBots);
+        ImGui::End();
+        ImGui::PopStyleVar();
     }
 }
 
