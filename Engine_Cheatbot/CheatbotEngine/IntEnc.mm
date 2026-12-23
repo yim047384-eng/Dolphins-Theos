@@ -731,36 +731,42 @@ void DrawESP(ImDrawList* draw) {
             }
         }
 
-        // ─── Health Bar — WITHOUT vmatrix (head→foot height) ───
-        if (isHpBarEsp) {
-            float MaxHP      = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
-            float health     = safe_read<float>((uintptr_t)Player + off::HEALTH);
-            float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
+        // ─── Health Bar — WITHOUT vmatrix, exactly box height (head→foot) ───
+// ─── Health Bar — WITHOUT vmatrix, box ke exact corners ke beech ───
+if (isHpBarEsp) {
+    float MaxHP       = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
+    float health      = safe_read<float>((uintptr_t)Player + off::HEALTH);
+    float KnockHealth = safe_read<float>((uintptr_t)Player + off::NEARDEATHBREATH);
 
-            ImU32 Black  = IM_COL32(0, 0, 0, 255);
-            ImU32 Green  = IM_COL32(0, 255, 0, 255);
-            ImU32 Yellow = IM_COL32(255, 255, 0, 255);
-            ImU32 Red    = IM_COL32(255, 0, 0, 255);
+    ImU32 Black  = IM_COL32(0, 0, 0, 255);
+    ImU32 Green  = IM_COL32(0, 255, 0, 255);
+    ImU32 Yellow = IM_COL32(255, 255, 0, 255);
+    ImU32 Red    = IM_COL32(255, 0, 0, 255);
 
-            float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
-            if (baseHeight < 1.0f) baseHeight = 1.0f;
+    // box ke exact corners (bones se, no vmatrix)
+    float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
+    if (baseHeight < 1.0f) baseHeight = 1.0f;
 
-            float barX = HeadPosition.X - (baseHeight / 4.0f) - 4.0f;
-            float barY = RootPosition.Y;
+    float boxTop    = HeadPosition.Y;    // box ka upar corner
+    float boxBottom = HeadPosition.Y + baseHeight;   // box ka neeche corner
+    float boxHeight = boxBottom - boxTop;            // = baseHeight
 
-            DrawFilledRectangle(draw, barX, barY, 3, baseHeight, Black);
+    float barX = HeadPosition.X - (boxHeight / 4.0f) - 4.0f;
+    float barY = boxBottom;              // bottom = box ka neeche corner
 
-            if (MaxHP > 0.0f) {
-                if (health > 70.0f)
-                    DrawFilledRectangle(draw, barX, barY, 3, baseHeight * health / MaxHP, Green);
-                else if (health > 30.0f && health <= 70.0f)
-                    DrawFilledRectangle(draw, barX, barY, 3, baseHeight * health / MaxHP, Yellow);
-                else if (health > 0.0f && health <= 30.0f)
-                    DrawFilledRectangle(draw, barX, barY, 3, baseHeight * health / MaxHP, Red);
-                else
-                    DrawFilledRectangle(draw, barX, barY, 3, baseHeight * KnockHealth / MaxHP, Red);
-            }
-        }
+    DrawFilledRectangle(draw, barX, barY, 3, boxHeight, Black);
+
+    if (MaxHP > 0.0f) {
+        if (health > 70.0f)
+            DrawFilledRectangle(draw, barX, barY, 3, boxHeight * health / MaxHP, Green);
+        else if (health > 30.0f && health <= 70.0f)
+            DrawFilledRectangle(draw, barX, barY, 3, boxHeight * health / MaxHP, Yellow);
+        else if (health > 0.0f && health <= 30.0f)
+            DrawFilledRectangle(draw, barX, barY, 3, boxHeight * health / MaxHP, Red);
+        else
+            DrawFilledRectangle(draw, barX, barY, 3, boxHeight * KnockHealth / MaxHP, Red);
+    }
+}
 
         // ─── Name + Distance (15.0f) ───
         if (isTextEsp) {
