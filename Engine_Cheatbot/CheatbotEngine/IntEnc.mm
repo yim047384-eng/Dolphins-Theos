@@ -44,6 +44,7 @@ ImColor outlinecolor = IM_COL32(10, 10, 10, 255);
 static float lastVolume = 0.5f;
 static BOOL volumeObserverAdded = NO;
 
+
 // ================= HELPERS =================
 namespace {
     inline bool IsValidPtr(uintptr_t addr) {
