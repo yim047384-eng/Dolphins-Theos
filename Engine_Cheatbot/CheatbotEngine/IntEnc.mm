@@ -392,11 +392,12 @@ void DrawFilledRectangle(ImDrawList *drawList, float X, float Y, float W, float 
     drawList->AddRectFilled(ImVec2(X, Y), ImVec2(X - W, Y - H), Color);
 }
 
-ImU32 Black = IM_COL32(0, 0, 0, 255);
+/*ImU32 Black = IM_COL32(0, 0, 0, 255);
 ImU32 Green = IM_COL32(0, 255, 0, 255);
 ImU32 Yellow = IM_COL32(255, 255, 0, 255);
 ImU32 Red = IM_COL32(255, 0, 0, 255);
-ImU32 Red2 = IM_COL32(255, 0, 0, 255);
+ImU32 Red2 = IM_COL32(255, 0, 0, 255);*/
+
 /*
 // ================= ESP — SAME (working) =================
 void DrawESP(ImDrawList* draw) {
@@ -581,21 +582,6 @@ void DrawESP(ImDrawList* draw) {
 
         if (pKey == lKey || pTeam == lTeam || dead || hidden) continue;
 
-        // ─── Distance (old sqrtf, early skip) ───
-        auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
-        if (!IsValidPtr(hisRoot)) continue;
-        FVector hisLoc = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
-
-        auto myRoot = safe_read<uintptr_t>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
-        if (!IsValidPtr(myRoot)) continue;
-        FVector myLoc = safe_read<FVector>(myRoot + off::SCENE_WORLDLOCATION);
-
-        float dx = hisLoc.X - myLoc.X;
-        float dy = hisLoc.Y - myLoc.Y;
-        float dz = hisLoc.Z - myLoc.Z;
-        float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
-        if (Distance > 500.f) continue;
-
         // ─── Visibility (LOS) ───
         FVector HeadBone = GetBonePos((uintptr_t)Player, 6);
         uintptr_t CameraManager = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::PlayerCameraManager);
@@ -610,8 +596,29 @@ void DrawESP(ImDrawList* draw) {
         else if (!isBot && !IsVisible)   Color = IM_COL32(255, 0, 0, 255);
         else                             Color = IM_COL32(255, 255, 255, 255);
 
-        // ─── Head / Root screen (ek hi baar) ───
-        FVector HeadPos = HeadBone;   // already nikala
+        // ─── Distance (old sqrtf) ───
+        auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(hisRoot)) continue;
+        FVector hisLoc = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
+
+        auto myRoot = safe_read<uintptr_t>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(myRoot)) continue;
+        FVector myLoc = safe_read<FVector>(myRoot + off::SCENE_WORLDLOCATION);
+
+        float dx = hisLoc.X - myLoc.X;
+        float dy = hisLoc.Y - myLoc.Y;
+        float dz = hisLoc.Z - myLoc.Z;
+        float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
+        if (Distance > 500.f) continue;
+
+        // ─── Screen (WorldToScreenPlayer — box/skeleton ke liye, vmatrix) ───
+        FVector Screen;
+        int distanceX;
+        FVector PlayerPos = hisLoc;
+        if (!WorldToScreenPlayer(PlayerPos, Screen, &distanceX)) continue;
+
+        // ─── Head / Root screen (vmatrix) ───
+        FVector HeadPos = HeadBone;
         FVector RootPos = GetBonePos((uintptr_t)Player, 0);
 
         FVector2D HeadPosition{}, RootPosition{};
@@ -623,15 +630,16 @@ void DrawESP(ImDrawList* draw) {
             draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
         }
 
-        // ─── White corner box (head→foot height) ───
+        // ─── White corner box (vmatrix — Screen.Z) ───
         if (Is3Dbox) {
-            float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
+            float baseHeight = Screen.Z;
             if (baseHeight < 1.0f) baseHeight = 1.0f;
-            float height = baseHeight;
+
+            float height = baseHeight + baseHeight * 0.1f;
             float width  = baseHeight * 0.55f;
 
-            float x = HeadPosition.X - (width / 2.f);
-            float y = HeadPosition.Y;
+            float x = Screen.X - (width / 2.f);
+            float y = Screen.Y - (baseHeight * 0.1f);
 
             ImU32 MainColor = IM_COL32(255, 255, 255, 255);
             float line = 1.4f;
@@ -650,7 +658,7 @@ void DrawESP(ImDrawList* draw) {
             draw->AddLine(ImVec2(x + width, y + height - corner), ImVec2(x + width, y + height), MainColor, line);
         }
 
-        // ─── Skeleton (Android exact) ───
+        // ─── Skeleton (vmatrix — Android exact) ───
         if (IsBone) {
             FVector HeadPosop = HeadBone;  HeadPosop.Z -= 5.0f;
             FVector HeadBoneProjected;
@@ -705,8 +713,7 @@ void DrawESP(ImDrawList* draw) {
                 WorldToScreenBone(Pelvis, (FVector2D*)&PelvisPoSC) &&
                 WorldToScreenBone(RootPos, (FVector2D*)&RootBoneProjected))
             {
-                draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, Screen.Z / 15, Color, 0, 2.0f);
-               // draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, baseHeight / 15.0f, Color, 0, 2.0f);
+                draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, Screen.Z / 15.0f, Color, 0, 2.0f);
 
                 draw->AddLine({upper_rPoSC.X, upper_rPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
                 draw->AddLine({upper_lPoSC.X, upper_lPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
@@ -724,7 +731,7 @@ void DrawESP(ImDrawList* draw) {
             }
         }
 
-        // ─── Health bar — without matrix (head→foot height) ───
+        // ─── Health Bar — WITHOUT vmatrix (head→foot height) ───
         if (isHpBarEsp) {
             float MaxHP      = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
             float health     = safe_read<float>((uintptr_t)Player + off::HEALTH);
@@ -737,8 +744,9 @@ void DrawESP(ImDrawList* draw) {
 
             float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
             if (baseHeight < 1.0f) baseHeight = 1.0f;
+
             float barX = HeadPosition.X - (baseHeight / 4.0f) - 4.0f;
-            float barY = RootPosition.Y;   // bottom = foot
+            float barY = RootPosition.Y;
 
             DrawFilledRectangle(draw, barX, barY, 3, baseHeight, Black);
 
