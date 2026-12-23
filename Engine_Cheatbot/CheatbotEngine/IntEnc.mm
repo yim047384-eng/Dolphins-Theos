@@ -97,7 +97,11 @@ namespace off {
     constexpr uintptr_t BDEAD            = 0xe8c;
     constexpr uintptr_t BHIDDEN          = 0xe8;
     constexpr uintptr_t BENSURE          = 0xa69;
-
+    
+    constexpr uintptr_t HEALTH          = 0xe70;
+    constexpr uintptr_t HEALTHMAX       = 0xe74;
+    constexpr uintptr_t NEARDEATHBREATH = 0x1cb0;
+    
     constexpr uintptr_t SCENE_WORLDLOCATION = 0x220;
     constexpr uintptr_t MESH                = 0x510;
     constexpr uintptr_t PlayerCameraManager = 0x548;
@@ -383,6 +387,16 @@ void DrawTextWithBorder(ImDrawList *draw, const std::string &text, const FVector
     DrawText(draw, text, position, textColor, fontSize);
 }
 
+void DrawFilledRectangle(ImDrawList *drawList, float X, float Y, float W, float H, ImU32 Color)
+{
+    drawList->AddRectFilled(ImVec2(X, Y), ImVec2(X - W, Y - H), Color);
+}
+
+ImU32 Black = IM_COL32(0, 0, 0, 255);
+ImU32 Green = IM_COL32(0, 255, 0, 255);
+ImU32 Yellow = IM_COL32(255, 255, 0, 255);
+ImU32 Red = IM_COL32(255, 0, 0, 255);
+ImU32 Red2 = IM_COL32(255, 0, 0, 255);
 /*
 // ================= ESP — SAME (working) =================
 void DrawESP(ImDrawList* draw) {
