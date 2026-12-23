@@ -630,6 +630,7 @@ void DrawESP(ImDrawList* draw) {
         if (isLineEsp) {
             draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
         }
+        
 
     if (isLineEsp) {
     float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
@@ -697,6 +698,8 @@ void DrawESP(ImDrawList* draw) {
 
         // ─── Skeleton (vmatrix — Android exact) ───
         if (IsBone) {
+            float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
+            if (baseHeight < 1.0f) baseHeight = 1.0f;
             FVector HeadPosop = HeadBone;  HeadPosop.Z -= 5.0f;
             FVector HeadBoneProjected;
             FVector HeadPosop2 = HeadBone; HeadPosop2.Z += 7.0f;
@@ -750,7 +753,8 @@ void DrawESP(ImDrawList* draw) {
                 WorldToScreenBone(Pelvis, (FVector2D*)&PelvisPoSC) &&
                 WorldToScreenBone(RootPos, (FVector2D*)&RootBoneProjected))
             {
-                draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, Screen.Z / 15.0f, Color, 0, 2.0f);
+                //draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, Screen.Z / 15.0f, Color, 0, 2.0f);
+                draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, baseHeight / 15.0f, Color, 0, 2.0f);
 
                 draw->AddLine({upper_rPoSC.X, upper_rPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
                 draw->AddLine({upper_lPoSC.X, upper_lPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
