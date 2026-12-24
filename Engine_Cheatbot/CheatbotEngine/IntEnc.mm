@@ -605,6 +605,8 @@ void DrawESP(ImDrawList* draw) {
     int totalEnemies = 0, totalBots = 0;
 
     auto Actors = GetActors();
+
+    // ─── Player loop ───
     for (auto& Actor : Actors) {
         if (!Actor) continue;
         if (!isObjectPlayer((uintptr_t)Actor)) continue;
@@ -622,7 +624,6 @@ void DrawESP(ImDrawList* draw) {
 
         if (pKey == lKey || pTeam == lTeam || dead || hidden) continue;
 
-        // ─── Visibility (LOS) ───
         FVector HeadBone = GetBonePos((uintptr_t)Player, 6);
         uintptr_t CameraManager = safe_read<uintptr_t>((uintptr_t)localPlayerController + off::PlayerCameraManager);
         bool IsVisible = false;
@@ -636,7 +637,6 @@ void DrawESP(ImDrawList* draw) {
         else if (!isBot && !IsVisible)   Color = IM_COL32(255, 0, 0, 255);
         else                             Color = IM_COL32(255, 255, 255, 255);
 
-        // ─── Distance (old sqrtf) ───
         auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
         if (!IsValidPtr(hisRoot)) continue;
         FVector hisLoc = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
@@ -651,7 +651,6 @@ void DrawESP(ImDrawList* draw) {
         float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
         if (Distance > 500.f) continue;
 
-        // ─── Head / Root screen (bones) ───
         FVector HeadPos = HeadBone;
         FVector RootPos = GetBonePos((uintptr_t)Player, 0);
 
@@ -659,12 +658,13 @@ void DrawESP(ImDrawList* draw) {
         if (!WorldToScreenBone(HeadPos, &HeadPosition)) continue;
         if (!WorldToScreenBone(RootPos, &RootPosition)) continue;
 
-        // ─── Line ───
+        // Line
         if (isLineEsp) {
             draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
         }
 
-        if (isLineEsp) {
+        // Box
+        if (Is3Dbox) {
             float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
             if (baseHeight < 1.0f) baseHeight = 1.0f;
 
@@ -680,17 +680,15 @@ void DrawESP(ImDrawList* draw) {
 
             draw->AddLine(ImVec2(x, y), ImVec2(x + corner, y), MainColor, line);
             draw->AddLine(ImVec2(x, y), ImVec2(x, y + corner), MainColor, line);
-
             draw->AddLine(ImVec2(x + width - corner, y), ImVec2(x + width, y), MainColor, line);
             draw->AddLine(ImVec2(x + width, y), ImVec2(x + width, y + corner), MainColor, line);
-
             draw->AddLine(ImVec2(x, y + height - corner), ImVec2(x, y + height), MainColor, line);
             draw->AddLine(ImVec2(x, y + height), ImVec2(x + corner, y + height), MainColor, line);
-
             draw->AddLine(ImVec2(x + width - corner, y + height), ImVec2(x + width, y + height), MainColor, line);
             draw->AddLine(ImVec2(x + width, y + height - corner), ImVec2(x + width, y + height), MainColor, line);
         }
 
+        // Health Bar
         if (isHpBarEsp) {
             float MaxHP       = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
             float health      = safe_read<float>((uintptr_t)Player + off::HEALTH);
@@ -725,6 +723,7 @@ void DrawESP(ImDrawList* draw) {
             }
         }
 
+        // Skeleton
         if (IsBone) {
             float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
             if (baseHeight < 1.0f) baseHeight = 1.0f;
@@ -800,6 +799,7 @@ void DrawESP(ImDrawList* draw) {
             }
         }
 
+        // Name + Distance
         if (isTextEsp) {
             ImU32 MainYellow   = IM_COL32(255, 255, 0, 255);
             ImU32 MainBlue     = IM_COL32(0, 191, 255, 255);
@@ -820,61 +820,67 @@ void DrawESP(ImDrawList* draw) {
         }
 
         if (isBot) totalBots++; else totalEnemies++;
+    }   // player loop close
+
+    // ─── Vehicle loop (ALAG, player loop ke bahar) ───
+    if (isVehicleEsp) {
+        for (auto& Actor : Actors) {
+            if (!Actor) continue;
+            if (!isObjectA((uintptr_t)Actor, "STExtraVehicleBase")) continue;
+            
+            uintptr_t Vehicle = (uintptr_t)Actor;
+            uint8_t shapeType = safe_read<uint8_t>(Vehicle + 0x70d);
+
+            auto vehRoot = safe_read<uintptr_t>(Vehicle + off::PC_ROOTCOMPONENT);
+            if (!IsValidPtr(vehRoot)) continue;
+            FVector vehLoc = safe_read<FVector>(vehRoot + off::SCENE_WORLDLOCATION);
+
+            auto myRoot = safe_read<uintptr_t>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
+            if (!IsValidPtr(myRoot)) continue;
+            FVector myLoc = safe_read<FVector>(myRoot + off::SCENE_WORLDLOCATION);
+
+            float vx = vehLoc.X - myLoc.X;
+            float vy = vehLoc.Y - myLoc.Y;
+            float vz = vehLoc.Z - myLoc.Z;
+            float Distance = sqrtf(vx*vx + vy*vy + vz*vz) / 100.f;
+            if (Distance > 200.0f) continue;   // 200m se door skip
+
+            FVector2D vehiclePos{};
+            if (!WorldToScreenBone(vehLoc, &vehiclePos)) continue;
+
+            auto mWidthScale = std::min(0.10f * Distance, 50.f);
+            auto mWidth = 70.f - mWidthScale;
+
+            std::string vehicleName = GetVehicleName(shapeType);
+            std::string distanceText = " - " + std::to_string(static_cast<int>(Distance)) + "M";
+            std::string displayText = vehicleName + distanceText;
+
+            DrawTextWithBorder(draw, displayText,
+                               {vehiclePos.X - (mWidth / 2), vehiclePos.Y},
+                               IM_COL32(200, 200, 0, 255), outlinecolor, 15.0f);
+        }
     }
 
-    // ─── Vehicle ESP (loop ke baad, player actors ke baad) ───
-    if (isTextEsp) {
-    for (auto& Actor : Actors) {
-        if (!Actor) continue;
-        if (!isObjectA((uintptr_t)Actor, "STExtraVehicleBase")) continue;
-    
-        uintptr_t Vehicle = (uintptr_t)Actor;
-        uint8_t shapeType = safe_read<uint8_t>(Vehicle + 0x70d);
+    // ─── Enemy counter ───
+    if (totalEnemies + totalBots > 0) {
+        ImGui::SetNextWindowPos(ImVec2(static_cast<float>(glWidth) / 2, 100), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+        ImGui::SetNextWindowSize(ImVec2(210.0f, 35.0f));
+        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 5.0f);
+        ImGui::Begin("x", 0, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove);
 
-        auto vehRoot = safe_read<uintptr_t>(Vehicle + off::PC_ROOTCOMPONENT);
-        if (!IsValidPtr(vehRoot)) continue;
-        FVector vehLoc = safe_read<FVector>(vehRoot + off::SCENE_WORLDLOCATION);
+        ImVec2 windowPos = ImGui::GetWindowPos();
+        ImVec2 windowSize = ImGui::GetWindowSize();
 
-        auto myRoot = safe_read<uintptr_t>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
-        if (!IsValidPtr(myRoot)) continue;
-        FVector myLoc = safe_read<FVector>(myRoot + off::SCENE_WORLDLOCATION);
+        draw->AddRectFilled(windowPos, ImVec2(windowPos.x + windowSize.x, windowPos.y + windowSize.y),
+                            IM_COL32(255, 255, 255, 35), 5.0f);
 
-        float vx = vehLoc.X - myLoc.X;
-        float vy = vehLoc.Y - myLoc.Y;
-        float vz = vehLoc.Z - myLoc.Z;
-        float Distance = sqrtf(vx*vx + vy*vy + vz*vz) / 100.f;
-        if (Distance < 200.0f) continue;
+        draw->AddRect(windowPos, ImVec2(windowPos.x + windowSize.x, windowPos.y + windowSize.y),
+                      IM_COL32(0, 255, 0, 255), 5.0f, 0, 3.5f);
 
-        FVector2D vehiclePos{};
-        if (!WorldToScreenBone(vehLoc, &vehiclePos)) continue;
-
-        auto mWidthScale = std::min(0.10f * Distance, 50.f);
-        auto mWidth = 70.f - mWidthScale;
-
-        std::string vehicleName = GetVehicleName(shapeType);
-        std::string distanceText = " - " + std::to_string(static_cast<int>(Distance)) + "M";
-        std::string displayText = vehicleName + distanceText;
-
-        DrawTextWithBorder(draw, displayText,
-                           {vehiclePos.X - (mWidth / 2), vehiclePos.Y},
-                           IM_COL32(200, 200, 0, 255), outlinecolor, 15.0f);
+        ImGui::Text(" Total enemy around you : %d ", totalEnemies + totalBots);
+        ImGui::End();
+        ImGui::PopStyleVar();
     }
-    }
-
-    // ─── Enemy counter (transparent white bg, thick green border) ───
-        if (totalEnemies + totalBots > 0)
-            {
-                float middleX = glWidth / 2.0f;
-                float middleY = glHeight / 2.0f;
-
-                std::string playercount = std::to_string(totalEnemies + totalBots);
-                auto textSize = ImGui::CalcTextSize2(playercount.c_str(), 0, 35.0f);
-
-                float textPosX = middleX - (textSize.x / 2.0f);
-                float textPosY = 90.0f;
-
-                DrawTextWithBorder(draw, playercount, {textPosX, textPosY}, IM_COL32(255, 0, 0, 255), outlinecolor, 35.0f);
-      }
 }
 
 
@@ -969,7 +975,7 @@ static metalbiew *g_menu = nil;
             };
             bool fontLoaded = false;
             for (int i = 0; i < 3; i++) {
-                if (io.Fonts->AddFontFromFileTTF(fontPaths[i], 17.0f, &cfg)) {
+                if (io.Fonts->AddFontFromFileTTF(fontPaths[i], 15.0f, &cfg)) {
                     fontLoaded = true;
                     break;
                 }
