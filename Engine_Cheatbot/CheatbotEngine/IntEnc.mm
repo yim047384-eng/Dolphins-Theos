@@ -31,8 +31,10 @@ bool isLineEsp = true;
 bool isTextEsp = true;
 bool isHpBarEsp = true;
 
-ASTExtraPlayerCharacter *localPlayer = nullptr;
-ASTExtraPlayerController *localPlayerController = nullptr;
+//ASTExtraPlayerCharacter *localPlayer = nullptr;
+//ASTExtraPlayerController *localPlayerController = nullptr;
+uintptr_t localPlayer = 0;
+uintptr_t localPlayerController = 0;
 
 float glWidth  = 0;
 float glHeight = 0;
@@ -70,7 +72,7 @@ namespace {
         return GetShadowTrackerSlide() + offset;
     }
 }
-
+/*
 uintptr_t CHEATBOTOWNER() {
     return GetShadowTrackerAddr(0x109E108E8ULL);
 }
@@ -80,7 +82,7 @@ TNameEntryArray *GetGNames() {
     if (!IsValidPtr(fnAddr)) return nullptr;
     using FnType = TNameEntryArray*(*)();
     return reinterpret_cast<FnType>(fnAddr)();
-}
+}*/
 
 namespace off {
     constexpr uintptr_t FUN            = 0x1019A422C;
@@ -372,25 +374,24 @@ bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
 
 // ================= LOCAL PLAYER =================
 void GetLocalPlayer() {
-    auto GWorld = GetFullWorld();
-    if (!GWorld) return;
+    uintptr_t GWorld = GetFullWorld();
+    if (!IsValidPtr(GWorld)) return;
 
-    auto NetDriver = safe_read<UNetDriver*>((uintptr_t)GWorld + off::UWORLD_NETDRIVER);
-    if (!NetDriver) return;
+    uintptr_t NetDriver = safe_read<uintptr_t>(GWorld + off::UWORLD_NETDRIVER);
+    if (!IsValidPtr(NetDriver)) return;
 
-    auto ServerConnection = safe_read<UNetConnection*>((uintptr_t)NetDriver + off::NETDRIVER_SERVERCONN);
-    if (!ServerConnection) return;
+    uintptr_t ServerConnection = safe_read<uintptr_t>(NetDriver + off::NETDRIVER_SERVERCONN);
+    if (!IsValidPtr(ServerConnection)) return;
 
-    localPlayerController = safe_read<ASTExtraPlayerController*>((uintptr_t)ServerConnection + off::SERVERCONN_PLAYERCTRL);
-    if (!localPlayerController) return;
+    localPlayerController = safe_read<uintptr_t>(ServerConnection + off::SERVERCONN_PLAYERCTRL);
+    if (!IsValidPtr(localPlayerController)) return;
 
     auto Actors = GetActors();
     for (auto& Actor : Actors) {
         if (!Actor || !isObjectPlayer((uintptr_t)Actor)) continue;
-
-        auto P = reinterpret_cast<ASTExtraPlayerCharacter*>(Actor);
-        uint32_t pKey = safe_read<uint32_t>((uintptr_t)P + off::CHAR_PLAYERKEY);
-        uint32_t cKey = safe_read<uint32_t>((uintptr_t)localPlayerController + off::CTRL_PLAYERKEY);
+        uintptr_t P = (uintptr_t)Actor;
+        uint32_t pKey = safe_read<uint32_t>(P + off::CHAR_PLAYERKEY);
+        uint32_t cKey = safe_read<uint32_t>(localPlayerController + off::CTRL_PLAYERKEY);
 
         if (pKey == cKey) {
             localPlayer = P;
@@ -637,7 +638,7 @@ void DrawESP(ImDrawList* draw) {
     if (glWidth <= 0 || glHeight <= 0) return;
 
     draw->AddText(NULL, 20.0f, ImVec2((float)glWidth / 150 + glWidth / 1.3f, glHeight - 40.0f),
-                  IM_COL32(255, 0, 0, 255), "OnyrixCheat IOS BGMI ");
+                  IM_COL32(255, 0, 0, 255), "OnyrixCheat IOS int ");
 
     if (!localPlayer || !localPlayerController) return;
 
@@ -648,9 +649,8 @@ void DrawESP(ImDrawList* draw) {
     for (auto& Actor : Actors) {
         if (!Actor) continue;
         if (!isObjectPlayer((uintptr_t)Actor)) continue;
-
-        auto Player = (ASTExtraPlayerCharacter*)Actor;
-        if (Player == localPlayer) continue;
+         uintptr_t Player = (uintptr_t)Actor;
+         if (Player == localPlayer) continue;
 
         uint32_t lKey  = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_PLAYERKEY);
         uint32_t lTeam = safe_read<uint32_t>((uintptr_t)localPlayer + off::CHAR_TEAMID);
@@ -1215,12 +1215,13 @@ static metalbiew *g_menu = nil;
 
 + (void)load {
     dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(4 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-        FName::GNames = GetGNames();
-        while (!FName::GNames) {
+        //FName::GNames = GetGNames();
+      /*  while (!FName::GNames) {
             FName::GNames = GetGNames();
             [NSThread sleepForTimeInterval:0.8];
         }
-        UObject::GUObjectArray = (FUObjectArray*)CHEATBOTOWNER();
+        UObject::GUObjectArray = (FUObjectArray*)CHEATBOTOWNER();*/
+        
         [[metalbiew sharedInstance] startOverlay];
     });
 }
