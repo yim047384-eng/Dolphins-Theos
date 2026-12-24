@@ -556,74 +556,42 @@ void DrawESP(ImDrawList* draw) {
     }
 }*/
 
-static const char* GetVehicleName(uintptr_t Vehicle) {
-    if (!IsValidPtr(Vehicle)) return "Vehicle";
-
-    uint8_t shapeType = safe_read<uint8_t>(Vehicle + 0x70d);
-
-    switch ((ESTExtraVehicleShapeType)shapeType) {
-        case ESTExtraVehicleShapeType__VST_Motorbike:
-        case ESTExtraVehicleShapeType__VST_Motorbike_SideCart:
-            return "Motorbike";
-        case ESTExtraVehicleShapeType__VST_Dacia:
-        case ESTExtraVehicleShapeType__VST_HeavyDacia:
-            return "Dacia";
-        case ESTExtraVehicleShapeType__VST_MiniBus:
-            return "Mini Bus";
-        case ESTExtraVehicleShapeType__VST_PickUp:
-        case ESTExtraVehicleShapeType__VST_PickUp01:
-        case ESTExtraVehicleShapeType__VST_HeavyPickup:
-            return "Pick Up";
-        case ESTExtraVehicleShapeType__VST_Buggy:
-        case ESTExtraVehicleShapeType__VST_HeavyBuggy:
-            return "Buggy";
-        case ESTExtraVehicleShapeType__VST_UAZ:
-        case ESTExtraVehicleShapeType__VST_UAZ01:
-        case ESTExtraVehicleShapeType__VST_UAZ02:
-        case ESTExtraVehicleShapeType__VST_UAZ03:
-        case ESTExtraVehicleShapeType__VST_HeavyUAZ:
-            return "UAZ";
-        case ESTExtraVehicleShapeType__VST_PG117:
-            return "PG117";
-        case ESTExtraVehicleShapeType__VST_Aquarail:
-            return "Aquarail";
-        case ESTExtraVehicleShapeType__VST_Mirado:
-        case ESTExtraVehicleShapeType__VST_Mirado01:
-            return "Mirado";
-        case ESTExtraVehicleShapeType__VST_Rony:
-            return "Rony";
-        case ESTExtraVehicleShapeType__VST_Scooter:
-            return "Scooter";
-        case ESTExtraVehicleShapeType__VST_SnowMobile:
-            return "Snow Mobile";
-        case ESTExtraVehicleShapeType__VST_TukTukTuk:
-            return "Tuk Tuk";
-        case ESTExtraVehicleShapeType__VST_SnowBike:
-            return "Snow Bike";
-        case ESTExtraVehicleShapeType__VST_Surfboard:
-            return "Surf Board";
-        case ESTExtraVehicleShapeType__VST_Snowboard:
-            return "Snow Board";
-        case ESTExtraVehicleShapeType__VST_Amphibious:
-            return "Amphibious";
-        case ESTExtraVehicleShapeType__VST_LadaNiva:
-            return "Lada Niva";
-        case ESTExtraVehicleShapeType__VST_UAV:
-            return "UAV";
-        case ESTExtraVehicleShapeType__VST_MegaDrop:
-            return "Mega Drop";
-        case ESTExtraVehicleShapeType__VST_Lamborghini:
-        case ESTExtraVehicleShapeType__VST_Lamborghini01:
-            return "Lamborghini";
-        case ESTExtraVehicleShapeType__VST_GoldMirado:
-            return "Gold Mirado";
-        case ESTExtraVehicleShapeType__VST_BigFoot:
-            return "Big Foot";
-        case ESTExtraVehicleShapeType__VST_HeavyUH60:
-            return "UH60";
-        default:
-            return "Vehicle";
+static const char* GetVehicleName(uint8_t type) {
+    switch (type) {
+        case 1:  return "Motorcycle";
+        case 2:  return "Sidecar Motorcycle";
+        case 3:  return "Dacia";
+        case 4:  return "Mini Bus";
+        case 5:  return "Pickup (Open Top)";
+        case 6:  return "Pickup (Closed Top)";
+        case 7:  return "Buggy";
+        case 8:  return "UAZ";
+        case 9:  return "UAZ (Closed Top)";
+        case 10: return "UAZ (Open Top)";
+        case 11: return "PG-117";
+        case 12: return "Jet Ski";
+        case 14: return "Mirado (Closed Top)";
+        case 15: return "Mirado (Open Top)";
+        case 16: return "Rony";
+        case 17: return "Scooter";
+        case 18: return "Snowmobile";
+        case 19: return "Tukshai";
+        case 20: return "Snowbike";
+        case 23: return "Helicopter UH-60";
+        case 33: return "Mirado (Gold)";
+        case 35: return "Armed Dacia";
+        case 36: return "Armed Pickup";
+        case 37: return "Armed Buggy";
+        case 38: return "Armed UAZ";
+        case 39: return "Armed Helicopter UH-60";
+        case 60: return "Motor Glider";
+        case 24: return "BRDM";
+        case 53: return "Monster Truck";
+        case 61: return "Coupe RB";
+        case 51: return "Zima UAZ";
+        case 65: return "Mountain Bike";
     }
+    return "Vehicle";
 }
 
 void DrawESP(ImDrawList* draw) {
@@ -858,8 +826,10 @@ void DrawESP(ImDrawList* draw) {
     for (auto& Actor : Actors) {
         if (!Actor) continue;
         if (!isObjectA((uintptr_t)Actor, "ASTExtraVehicleBase")) continue;
+    
 
         uintptr_t Vehicle = (uintptr_t)Actor;
+        uint8_t shapeType = safe_read<uint8_t>(Vehicle + 0x70d);
 
         auto vehRoot = safe_read<uintptr_t>(Vehicle + off::PC_ROOTCOMPONENT);
         if (!IsValidPtr(vehRoot)) continue;
@@ -881,7 +851,7 @@ void DrawESP(ImDrawList* draw) {
         auto mWidthScale = std::min(0.10f * Distance, 50.f);
         auto mWidth = 70.f - mWidthScale;
 
-        std::string vehicleName = GetVehicleName(Vehicle);
+        std::string vehicleName = GetVehicleName(shapeType);
         std::string distanceText = " - " + std::to_string(static_cast<int>(Distance)) + "M";
         std::string displayText = vehicleName + distanceText;
 
