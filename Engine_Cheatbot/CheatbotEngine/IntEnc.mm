@@ -147,20 +147,7 @@ static uintptr_t image_slide_by_name(const char* name) {
     return 0;
 }
 
-uintptr_t GetFullWorld() {
-    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
-    if (!slide) return 0;
-    uintptr_t GEngine = safe_read<uintptr_t>(slide + off::GEngine);
-    if (!IsValidPtr(GEngine)) return 0;
 
-    uintptr_t GameViewport = safe_read<uintptr_t>(GEngine + off::GAMEVIEWPORT);
-    if (!IsValidPtr(GameViewport)) return 0;
-
-    uintptr_t World = safe_read<uintptr_t>(GameViewport + off::WORLD);
-    if (!IsValidPtr(World)) return 0;
-
-    return World;
-}
 /*UWorld* GetFullWorld() {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
     if (!slide) return nullptr;
@@ -175,6 +162,20 @@ static inline T safe_read(uintptr_t addr) {
     return *reinterpret_cast<T*>(addr);
 }
 
+uintptr_t GetFullWorld() {
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (!slide) return 0;
+    uintptr_t GEngine = safe_read<uintptr_t>(slide + off::GEngine);
+    if (!IsValidPtr(GEngine)) return 0;
+
+    uintptr_t GameViewport = safe_read<uintptr_t>(GEngine + off::GAMEVIEWPORT);
+    if (!IsValidPtr(GameViewport)) return 0;
+
+    uintptr_t World = safe_read<uintptr_t>(GameViewport + off::WORLD);
+    if (!IsValidPtr(World)) return 0;
+
+    return World;
+}
 std::vector<AActor*> GetActors() {
     auto World = GetFullWorld();
     if (!World) return {};
