@@ -86,6 +86,9 @@ namespace off {
     constexpr uintptr_t FUN            = 0x1019A422C;
     constexpr uintptr_t DATA           = 0x10A029E80;
     constexpr uintptr_t ACTORARRAY_FUN = 0x105C96B1C;
+    constexpr uintptr_t GEngine = 0x10A028C80;
+    constexpr uintptr_t GAMEVIEWPORT = 0x810;
+    constexpr uintptr_t WORLD = 0x78;
 
     constexpr uintptr_t UWORLD_NETDRIVER       = 0x38;
     constexpr uintptr_t NETDRIVER_SERVERCONN   = 0x78;
@@ -144,12 +147,27 @@ static uintptr_t image_slide_by_name(const char* name) {
     return 0;
 }
 
-UWorld* GetFullWorld() {
+uintptr_t GetFullWorld() {
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (!slide) return 0;
+    uintptr_t GEngine = safe_read<uintptr_t>(slide + off::GEngine);
+    if (!IsValidPtr(GEngine)) return 0;
+
+    uintptr_t GameViewport = safe_read<uintptr_t>(GEngine + off::GAMEVIEWPORT);
+    if (!IsValidPtr(GameViewport)) return 0;
+
+    uintptr_t World = safe_read<uintptr_t>(GameViewport + off::WORLD);
+    if (!IsValidPtr(World)) return 0;
+
+    return World;
+}
+/*UWorld* GetFullWorld() {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
     if (!slide) return nullptr;
     using Fn = UWorld*(*)(uintptr_t);
     return reinterpret_cast<Fn>(slide + off::FUN)(slide + off::DATA);
 }
+*/
 
 template <typename T>
 static inline T safe_read(uintptr_t addr) {
