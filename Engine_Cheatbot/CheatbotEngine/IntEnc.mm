@@ -823,11 +823,11 @@ void DrawESP(ImDrawList* draw) {
     }
 
     // ─── Vehicle ESP (loop ke baad, player actors ke baad) ───
+    if (isTextEsp) {
     for (auto& Actor : Actors) {
         if (!Actor) continue;
-        if (!isObjectA((uintptr_t)Actor, "ASTExtraVehicleBase")) continue;
+        if (!isObjectA((uintptr_t)Actor, "STExtraVehicleBase")) continue;
     
-
         uintptr_t Vehicle = (uintptr_t)Actor;
         uint8_t shapeType = safe_read<uint8_t>(Vehicle + 0x70d);
 
@@ -843,7 +843,7 @@ void DrawESP(ImDrawList* draw) {
         float vy = vehLoc.Y - myLoc.Y;
         float vz = vehLoc.Z - myLoc.Z;
         float Distance = sqrtf(vx*vx + vy*vy + vz*vz) / 100.f;
-        if (Distance < 10.0f) continue;
+        if (Distance < 200.0f) continue;
 
         FVector2D vehiclePos{};
         if (!WorldToScreenBone(vehLoc, &vehiclePos)) continue;
@@ -859,21 +859,22 @@ void DrawESP(ImDrawList* draw) {
                            {vehiclePos.X - (mWidth / 2), vehiclePos.Y},
                            IM_COL32(200, 200, 0, 255), outlinecolor, 15.0f);
     }
+    }
 
     // ─── Enemy counter (transparent white bg, thick green border) ───
-        if ( totalEnemies + totalBots > 0)
-          {
-            ImGui::SetNextWindowPos(ImVec2(static_cast<float>(glWidth) / 2, 100), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-            ImGui::SetNextWindowSize(ImVec2(210.0f, 35.0f));
-            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 5.0f);
-            ImGui::Begin("x", 0, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove);                        
-            ImVec2 windowPos = ImGui::GetWindowPos();
-            ImVec2 windowSize = ImGui::GetWindowSize(); 
-            draw->AddRect(windowPos, ImVec2(windowPos.x + windowSize.x, windowPos.y + windowSize.y), IM_COL32(0, 255, 0, 255), 3.0f, 0, 3.0f);
-            ImGui::Text(" Total enemy around you : %d ", totalEnemies + totalBots);   
-            ImGui::End();
-            ImGui::PopStyleVar();
-           }
+        if (totalEnemies + totalBots > 0)
+            {
+                float middleX = glWidth / 2.0f;
+                float middleY = glHeight / 2.0f;
+
+                std::string playercount = std::to_string(totalEnemies + totalBots);
+                auto textSize = ImGui::CalcTextSize2(playercount.c_str(), 0, 35.0f);
+
+                float textPosX = middleX - (textSize.x / 2.0f);
+                float textPosY = 90.0f;
+
+                DrawTextWithBorder(draw, playercount, {textPosX, textPosY}, IM_COL32(255, 0, 0, 255), outlinecolor, 35.0f);
+      }
 }
 
 
