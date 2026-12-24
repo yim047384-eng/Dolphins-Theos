@@ -239,6 +239,25 @@ inline bool isObjectPlayer(uintptr_t addr) {
     return isObjectA(addr, "STExtraPlayerCharacter");
 }
 
+bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (!slide || !IsValidPtr(PlayerController)) return false;
+
+    auto fnProject = (bool(*)(uintptr_t, FVector*, float*, int))(slide + 0x105BE1F84ULL);
+    float out[2] = {0, 0};
+    if (!fnProject(PlayerController, &WorldPos, out, 0)) return false;
+    if (out[0] == 0 && out[1] == 0) return false;
+
+    int vpW = 0, vpH = 0;
+    ((void(*)(uintptr_t, int*, int*))(slide + 0x105E464F4ULL))(PlayerController, &vpW, &vpH);
+    if (vpW <= 1 || vpH <= 1) return false;
+
+    float scaleX = glWidth  / (float)vpW;
+    float scaleY = glHeight / (float)vpH;
+    ScreenPos.X = out[0] * scaleX;
+    ScreenPos.Y = out[1] * scaleY;
+    return true;
+}
 // ================= WORLD TO SCREEN =================
 /*
 bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& ScreenPos) {
@@ -258,7 +277,7 @@ bool WorldToScreen(uintptr_t PlayerController, FVector WorldPos, FVector2D& Scre
 }
 */
 // ================= View Matrix WorldToScreen (Android exact) =================
-struct D3DMatrix {
+/*struct D3DMatrix {
     float _11, _12, _13, _14;
     float _21, _22, _23, _24;
     float _31, _32, _33, _34;
@@ -308,6 +327,7 @@ bool WorldToScreenBone(FVector Position, FVector2D *Screen) {
     return true;
 }
 
+*/
 
 FVector GetBonePos(uintptr_t addr, int Idx) {
     if (!IsValidPtr(addr)) return {};
@@ -603,7 +623,6 @@ void DrawESP(ImDrawList* draw) {
     if (!localPlayer || !localPlayerController) return;
 
     int totalEnemies = 0, totalBots = 0;
-
     auto Actors = GetActors();
 
     // ─── Player loop ───
@@ -637,6 +656,7 @@ void DrawESP(ImDrawList* draw) {
         else if (!isBot && !IsVisible)   Color = IM_COL32(255, 0, 0, 255);
         else                             Color = IM_COL32(255, 255, 255, 255);
 
+        // Distance
         auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
         if (!IsValidPtr(hisRoot)) continue;
         FVector hisLoc = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
@@ -651,12 +671,20 @@ void DrawESP(ImDrawList* draw) {
         float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
         if (Distance > 500.f) continue;
 
+        // Head/Root screen — WorldToScreen (matrix-free)
         FVector HeadPos = HeadBone;
         FVector RootPos = GetBonePos((uintptr_t)Player, 0);
 
         FVector2D HeadPosition{}, RootPosition{};
-        if (!WorldToScreenBone(HeadPos, &HeadPosition)) continue;
-        if (!WorldToScreenBone(RootPos, &RootPosition)) continue;
+        if (!WorldToScreen((uintptr_t)localPlayerController, HeadPos, HeadPosition)) continue;
+        if (!WorldToScreen((uintptr_t)localPlayerController, RootPos, RootPosition)) continue;
+
+        // Screen (Android — Screen.X/Y/Z)
+        FVector Screen{};
+        Screen.X = HeadPosition.X;
+        Screen.Y = HeadPosition.Y;
+        Screen.Z = fabsf(RootPosition.Y - HeadPosition.Y);
+        if (Screen.Z < 1.0f) Screen.Z = 1.0f;
 
         // Line
         if (isLineEsp) {
@@ -665,14 +693,11 @@ void DrawESP(ImDrawList* draw) {
 
         // Box
         if (Is3Dbox) {
-            float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
-            if (baseHeight < 1.0f) baseHeight = 1.0f;
-
+            float baseHeight = Screen.Z;
             float height = (baseHeight + baseHeight * 0.1f) * 1.15f;
             float width  = baseHeight * 0.55f * 1.15f;
-
-            float x = HeadPosition.X - (width / 2.f);
-            float y = HeadPosition.Y - (height - baseHeight) * 0.5f;
+            float x = Screen.X - (width / 2.f);
+            float y = Screen.Y - (height - baseHeight) * 0.5f;
 
             ImU32 MainColor = IM_COL32(255, 255, 255, 255);
             float line = 1.4f;
@@ -699,15 +724,12 @@ void DrawESP(ImDrawList* draw) {
             ImU32 Yellow = IM_COL32(255, 255, 0, 255);
             ImU32 Red    = IM_COL32(255, 0, 0, 255);
 
-            float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
-            if (baseHeight < 1.0f) baseHeight = 1.0f;
-
-            float boxH = (baseHeight + baseHeight * 0.1f) * 1.15f;
-            float top  = HeadPosition.Y - (boxH - baseHeight) * 0.5f;
+            float boxH = (Screen.Z + Screen.Z * 0.1f) * 1.15f;
+            float top  = Screen.Y - (boxH - Screen.Z) * 0.5f;
             float bot  = top + boxH;
 
             float thick = 2.0f;
-            float barX = HeadPosition.X - (boxH / 4.0f) - thick - 4.0f;
+            float barX = Screen.X - (boxH / 4.0f) - thick - 4.0f;
 
             DrawFilledRectangle(draw, barX, bot, thick, boxH, Black);
 
@@ -725,64 +747,62 @@ void DrawESP(ImDrawList* draw) {
 
         // Skeleton
         if (IsBone) {
-            float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
-            if (baseHeight < 1.0f) baseHeight = 1.0f;
+            float baseHeight = Screen.Z;
 
             FVector HeadPosop = HeadBone;  HeadPosop.Z -= 5.0f;
-            FVector HeadBoneProjected;
+            FVector2D HeadBoneProjected;
             FVector HeadPosop2 = HeadBone; HeadPosop2.Z += 7.0f;
-            FVector HeadBoneProjected2;
+            FVector2D HeadBoneProjected2;
 
             FVector neck_01 = GetBonePos((uintptr_t)Player, 5);
-            FVector NeckBonePrijected;
+            FVector2D NeckBonePrijected;
             FVector upper_r = GetBonePos((uintptr_t)Player, 33);
-            FVector upper_rPoSC;
+            FVector2D upper_rPoSC;
             FVector lowerarm_r = GetBonePos((uintptr_t)Player, 34);
-            FVector lowerarm_rPoSC;
+            FVector2D lowerarm_rPoSC;
             FVector hand_r = GetBonePos((uintptr_t)Player, 35);
-            FVector hand_rPoSC;
+            FVector2D hand_rPoSC;
             FVector upper_l = GetBonePos((uintptr_t)Player, 12);
-            FVector upper_lPoSC;
+            FVector2D upper_lPoSC;
             FVector lowerarm_l = GetBonePos((uintptr_t)Player, 13);
-            FVector lowerarm_lSC;
+            FVector2D lowerarm_lSC;
             FVector hand_l = GetBonePos((uintptr_t)Player, 14);
-            FVector hand_lPoSC;
+            FVector2D hand_lPoSC;
             FVector thigh_l = GetBonePos((uintptr_t)Player, 53);
-            FVector thigh_lPoSC;
+            FVector2D thigh_lPoSC;
             FVector calf_l = GetBonePos((uintptr_t)Player, 54);
-            FVector calf_lPoSC;
+            FVector2D calf_lPoSC;
             FVector foot_l = GetBonePos((uintptr_t)Player, 55);
-            FVector foot_lPoSC;
+            FVector2D foot_lPoSC;
             FVector thigh_r = GetBonePos((uintptr_t)Player, 57);
-            FVector thigh_rPoSC;
+            FVector2D thigh_rPoSC;
             FVector calf_r = GetBonePos((uintptr_t)Player, 58);
-            FVector calf_rPoSC;
+            FVector2D calf_rPoSC;
             FVector foot_r = GetBonePos((uintptr_t)Player, 59);
-            FVector foot_rPoSC;
+            FVector2D foot_rPoSC;
             FVector Pelvis = GetBonePos((uintptr_t)Player, 1);
-            FVector PelvisPoSC;
-            FVector RootBoneProjected;
+            FVector2D PelvisPoSC;
+            FVector2D RootBoneProjected;
 
-            if (WorldToScreenBone(HeadPosop, (FVector2D*)&HeadBoneProjected) &&
-                WorldToScreenBone(HeadPosop2, (FVector2D*)&HeadBoneProjected2) &&
-                WorldToScreenBone(upper_r, (FVector2D*)&upper_rPoSC) &&
-                WorldToScreenBone(upper_l, (FVector2D*)&upper_lPoSC) &&
-                WorldToScreenBone(lowerarm_r, (FVector2D*)&lowerarm_rPoSC) &&
-                WorldToScreenBone(hand_r, (FVector2D*)&hand_rPoSC) &&
-                WorldToScreenBone(lowerarm_l, (FVector2D*)&lowerarm_lSC) &&
-                WorldToScreenBone(hand_l, (FVector2D*)&hand_lPoSC) &&
-                WorldToScreenBone(thigh_l, (FVector2D*)&thigh_lPoSC) &&
-                WorldToScreenBone(calf_l, (FVector2D*)&calf_lPoSC) &&
-                WorldToScreenBone(foot_l, (FVector2D*)&foot_lPoSC) &&
-                WorldToScreenBone(thigh_r, (FVector2D*)&thigh_rPoSC) &&
-                WorldToScreenBone(calf_r, (FVector2D*)&calf_rPoSC) &&
-                WorldToScreenBone(foot_r, (FVector2D*)&foot_rPoSC) &&
-                WorldToScreenBone(neck_01, (FVector2D*)&NeckBonePrijected) &&
-                WorldToScreenBone(Pelvis, (FVector2D*)&PelvisPoSC) &&
-                WorldToScreenBone(RootPos, (FVector2D*)&RootBoneProjected))
+            if (WorldToScreen((uintptr_t)localPlayerController, HeadPosop, HeadBoneProjected) &&
+                WorldToScreen((uintptr_t)localPlayerController, HeadPosop2, HeadBoneProjected2) &&
+                WorldToScreen((uintptr_t)localPlayerController, upper_r, upper_rPoSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, upper_l, upper_lPoSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, lowerarm_r, lowerarm_rPoSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, hand_r, hand_rPoSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, lowerarm_l, lowerarm_lSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, hand_l, hand_lPoSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, thigh_l, thigh_lPoSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, calf_l, calf_lPoSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, foot_l, foot_lPoSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, thigh_r, thigh_rPoSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, calf_r, calf_rPoSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, foot_r, foot_rPoSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, neck_01, NeckBonePrijected) &&
+                WorldToScreen((uintptr_t)localPlayerController, Pelvis, PelvisPoSC) &&
+                WorldToScreen((uintptr_t)localPlayerController, RootPos, RootBoneProjected))
             {
                 draw->AddCircle({HeadBoneProjected2.X, HeadBoneProjected2.Y}, baseHeight / 15.0f, Color, 0, 2.0f);
-
                 draw->AddLine({upper_rPoSC.X, upper_rPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
                 draw->AddLine({upper_lPoSC.X, upper_lPoSC.Y}, {NeckBonePrijected.X, NeckBonePrijected.Y}, Color, 2.0f);
                 draw->AddLine({upper_rPoSC.X, upper_rPoSC.Y}, {lowerarm_rPoSC.X, lowerarm_rPoSC.Y}, Color, 2.0f);
@@ -820,14 +840,14 @@ void DrawESP(ImDrawList* draw) {
         }
 
         if (isBot) totalBots++; else totalEnemies++;
-    }   // player loop close
+    }
 
-    // ─── Vehicle loop (ALAG, player loop ke bahar) ───
+    // ─── Vehicle loop (alag) ───
     if (isTextEsp) {
         for (auto& Actor : Actors) {
             if (!Actor) continue;
             if (!isObjectA((uintptr_t)Actor, "STExtraVehicleBase")) continue;
-            
+
             uintptr_t Vehicle = (uintptr_t)Actor;
             uint8_t shapeType = safe_read<uint8_t>(Vehicle + 0x70d);
 
@@ -843,10 +863,10 @@ void DrawESP(ImDrawList* draw) {
             float vy = vehLoc.Y - myLoc.Y;
             float vz = vehLoc.Z - myLoc.Z;
             float Distance = sqrtf(vx*vx + vy*vy + vz*vz) / 100.f;
-            if (Distance > 200.0f) continue;   // 200m se door skip
+            if (Distance > 200.0f) continue;
 
             FVector2D vehiclePos{};
-            if (!WorldToScreenBone(vehLoc, &vehiclePos)) continue;
+            if (!WorldToScreen((uintptr_t)localPlayerController, vehLoc, vehiclePos)) continue;
 
             auto mWidthScale = std::min(0.10f * Distance, 50.f);
             auto mWidth = 70.f - mWidthScale;
@@ -873,7 +893,6 @@ void DrawESP(ImDrawList* draw) {
 
         draw->AddRectFilled(windowPos, ImVec2(windowPos.x + windowSize.x, windowPos.y + windowSize.y),
                             IM_COL32(255, 255, 255, 35), 5.0f);
-
         draw->AddRect(windowPos, ImVec2(windowPos.x + windowSize.x, windowPos.y + windowSize.y),
                       IM_COL32(0, 255, 0, 255), 5.0f, 0, 3.5f);
 
