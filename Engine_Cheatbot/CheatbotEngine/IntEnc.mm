@@ -823,7 +823,7 @@ void DrawESP(ImDrawList* draw) {
     }   // player loop close
 
     // ─── Vehicle loop (ALAG, player loop ke bahar) ───
-    if (isVehicleEsp) {
+    if (isTextEsp) {
         for (auto& Actor : Actors) {
             if (!Actor) continue;
             if (!isObjectA((uintptr_t)Actor, "STExtraVehicleBase")) continue;
