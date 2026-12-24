@@ -556,6 +556,75 @@ void DrawESP(ImDrawList* draw) {
     }
 }*/
 
+static const char* GetVehicleName(uintptr_t Vehicle) {
+    if (!IsValidPtr(Vehicle)) return "Vehicle";
+
+    uint8_t shapeType = safe_read<uint8_t>(Vehicle + 0x70d);
+
+    switch ((ESTExtraVehicleShapeType)shapeType) {
+        case ESTExtraVehicleShapeType__VST_Motorbike:
+        case ESTExtraVehicleShapeType__VST_Motorbike_SideCart:
+            return "Motorbike";
+        case ESTExtraVehicleShapeType__VST_Dacia:
+        case ESTExtraVehicleShapeType__VST_HeavyDacia:
+            return "Dacia";
+        case ESTExtraVehicleShapeType__VST_MiniBus:
+            return "Mini Bus";
+        case ESTExtraVehicleShapeType__VST_PickUp:
+        case ESTExtraVehicleShapeType__VST_PickUp01:
+        case ESTExtraVehicleShapeType__VST_HeavyPickup:
+            return "Pick Up";
+        case ESTExtraVehicleShapeType__VST_Buggy:
+        case ESTExtraVehicleShapeType__VST_HeavyBuggy:
+            return "Buggy";
+        case ESTExtraVehicleShapeType__VST_UAZ:
+        case ESTExtraVehicleShapeType__VST_UAZ01:
+        case ESTExtraVehicleShapeType__VST_UAZ02:
+        case ESTExtraVehicleShapeType__VST_UAZ03:
+        case ESTExtraVehicleShapeType__VST_HeavyUAZ:
+            return "UAZ";
+        case ESTExtraVehicleShapeType__VST_PG117:
+            return "PG117";
+        case ESTExtraVehicleShapeType__VST_Aquarail:
+            return "Aquarail";
+        case ESTExtraVehicleShapeType__VST_Mirado:
+        case ESTExtraVehicleShapeType__VST_Mirado01:
+            return "Mirado";
+        case ESTExtraVehicleShapeType__VST_Rony:
+            return "Rony";
+        case ESTExtraVehicleShapeType__VST_Scooter:
+            return "Scooter";
+        case ESTExtraVehicleShapeType__VST_SnowMobile:
+            return "Snow Mobile";
+        case ESTExtraVehicleShapeType__VST_TukTukTuk:
+            return "Tuk Tuk";
+        case ESTExtraVehicleShapeType__VST_SnowBike:
+            return "Snow Bike";
+        case ESTExtraVehicleShapeType__VST_Surfboard:
+            return "Surf Board";
+        case ESTExtraVehicleShapeType__VST_Snowboard:
+            return "Snow Board";
+        case ESTExtraVehicleShapeType__VST_Amphibious:
+            return "Amphibious";
+        case ESTExtraVehicleShapeType__VST_LadaNiva:
+            return "Lada Niva";
+        case ESTExtraVehicleShapeType__VST_UAV:
+            return "UAV";
+        case ESTExtraVehicleShapeType__VST_MegaDrop:
+            return "Mega Drop";
+        case ESTExtraVehicleShapeType__VST_Lamborghini:
+        case ESTExtraVehicleShapeType__VST_Lamborghini01:
+            return "Lamborghini";
+        case ESTExtraVehicleShapeType__VST_GoldMirado:
+            return "Gold Mirado";
+        case ESTExtraVehicleShapeType__VST_BigFoot:
+            return "Big Foot";
+        case ESTExtraVehicleShapeType__VST_HeavyUH60:
+            return "UH60";
+        default:
+            return "Vehicle";
+    }
+}
 
 void DrawESP(ImDrawList* draw) {
     if (glWidth <= 0 || glHeight <= 0) return;
@@ -614,7 +683,7 @@ void DrawESP(ImDrawList* draw) {
         float Distance = sqrtf(dx*dx + dy*dy + dz*dz) / 100.f;
         if (Distance > 500.f) continue;
 
-        // ─── Head / Root screen (bones, no vmatrix Screen.Z) ───
+        // ─── Head / Root screen (bones) ───
         FVector HeadPos = HeadBone;
         FVector RootPos = GetBonePos((uintptr_t)Player, 0);
 
@@ -627,8 +696,7 @@ void DrawESP(ImDrawList* draw) {
             draw->AddLine(ImVec2((float)glWidth / 2, 0), ImVec2(HeadPosition.X, HeadPosition.Y), Color, 2.0f);
         }
 
-        // ─── Box (without vmatrix — bones) ───
-        if (Is3Dbox) {
+        if (isLineEsp) {
             float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
             if (baseHeight < 1.0f) baseHeight = 1.0f;
 
@@ -655,7 +723,6 @@ void DrawESP(ImDrawList* draw) {
             draw->AddLine(ImVec2(x + width, y + height - corner), ImVec2(x + width, y + height), MainColor, line);
         }
 
-        // ─── Health Bar (without vmatrix — bones) ───
         if (isHpBarEsp) {
             float MaxHP       = safe_read<float>((uintptr_t)Player + off::HEALTHMAX);
             float health      = safe_read<float>((uintptr_t)Player + off::HEALTH);
@@ -690,7 +757,6 @@ void DrawESP(ImDrawList* draw) {
             }
         }
 
-        // ─── Skeleton (without vmatrix — bones) ───
         if (IsBone) {
             float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
             if (baseHeight < 1.0f) baseHeight = 1.0f;
@@ -766,7 +832,6 @@ void DrawESP(ImDrawList* draw) {
             }
         }
 
-        // ─── Name + Distance (15.0f) ───
         if (isTextEsp) {
             ImU32 MainYellow   = IM_COL32(255, 255, 0, 255);
             ImU32 MainBlue     = IM_COL32(0, 191, 255, 255);
@@ -789,28 +854,56 @@ void DrawESP(ImDrawList* draw) {
         if (isBot) totalBots++; else totalEnemies++;
     }
 
-    // ─── Enemy counter (transparent white bg, thick green border) ───
-    if (totalEnemies + totalBots > 0) {
-        ImGui::SetNextWindowPos(ImVec2(static_cast<float>(glWidth) / 2, 100), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
-        ImGui::SetNextWindowSize(ImVec2(210.0f, 35.0f));
-        ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 5.0f);
-        ImGui::Begin("x", 0, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove);
+    // ─── Vehicle ESP (loop ke baad, player actors ke baad) ───
+    for (auto& Actor : Actors) {
+        if (!Actor) continue;
+        if (!isObjectA((uintptr_t)Actor, "ASTExtraVehicleBase")) continue;
 
-        ImVec2 windowPos = ImGui::GetWindowPos();
-        ImVec2 windowSize = ImGui::GetWindowSize();
+        uintptr_t Vehicle = (uintptr_t)Actor;
 
-        // transparent white bg
-        draw->AddRectFilled(windowPos, ImVec2(windowPos.x + windowSize.x, windowPos.y + windowSize.y),
-                            IM_COL32(255, 255, 255, 35), 5.0f);
+        auto vehRoot = safe_read<uintptr_t>(Vehicle + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(vehRoot)) continue;
+        FVector vehLoc = safe_read<FVector>(vehRoot + off::SCENE_WORLDLOCATION);
 
-        // thick green border
-        draw->AddRect(windowPos, ImVec2(windowPos.x + windowSize.x, windowPos.y + windowSize.y),
-                      IM_COL32(0, 255, 0, 255), 5.0f, 0, 3.5f);
+        auto myRoot = safe_read<uintptr_t>((uintptr_t)localPlayer + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(myRoot)) continue;
+        FVector myLoc = safe_read<FVector>(myRoot + off::SCENE_WORLDLOCATION);
 
-        ImGui::Text(" Total enemy around you : %d ", totalEnemies + totalBots);
-        ImGui::End();
-        ImGui::PopStyleVar();
+        float vx = vehLoc.X - myLoc.X;
+        float vy = vehLoc.Y - myLoc.Y;
+        float vz = vehLoc.Z - myLoc.Z;
+        float Distance = sqrtf(vx*vx + vy*vy + vz*vz) / 100.f;
+        if (Distance < 10.0f) continue;
+
+        FVector2D vehiclePos{};
+        if (!WorldToScreenBone(vehLoc, &vehiclePos)) continue;
+
+        auto mWidthScale = std::min(0.10f * Distance, 50.f);
+        auto mWidth = 70.f - mWidthScale;
+
+        std::string vehicleName = GetVehicleName(Vehicle);
+        std::string distanceText = " - " + std::to_string(static_cast<int>(Distance)) + "M";
+        std::string displayText = vehicleName + distanceText;
+
+        DrawTextWithBorder(draw, displayText,
+                           {vehiclePos.X - (mWidth / 2), vehiclePos.Y},
+                           IM_COL32(200, 200, 0, 255), outlinecolor, 15.0f);
     }
+
+    // ─── Enemy counter (transparent white bg, thick green border) ───
+        if ( totalEnemies + totalBots > 0)
+          {
+            ImGui::SetNextWindowPos(ImVec2(static_cast<float>(glWidth) / 2, 100), ImGuiCond_FirstUseEver, ImVec2(0.5f, 0.5f));
+            ImGui::SetNextWindowSize(ImVec2(210.0f, 35.0f));
+            ImGui::PushStyleVar(ImGuiStyleVar_WindowRounding, 5.0f);
+            ImGui::Begin("x", 0, ImGuiWindowFlags_NoResize | ImGuiWindowFlags_NoCollapse | ImGuiWindowFlags_NoScrollbar | ImGuiWindowFlags_NoTitleBar | ImGuiWindowFlags_NoMove);                        
+            ImVec2 windowPos = ImGui::GetWindowPos();
+            ImVec2 windowSize = ImGui::GetWindowSize(); 
+            draw->AddRect(windowPos, ImVec2(windowPos.x + windowSize.x, windowPos.y + windowSize.y), IM_COL32(0, 255, 0, 255), 3.0f, 0, 3.0f);
+            ImGui::Text(" Total enemy around you : %d ", totalEnemies + totalBots);   
+            ImGui::End();
+            ImGui::PopStyleVar();
+           }
 }
 
 
