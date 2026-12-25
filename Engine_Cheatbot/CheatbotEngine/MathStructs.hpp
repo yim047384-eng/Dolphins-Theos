@@ -1,5 +1,11 @@
 #pragma once
 #include <cmath>
+#include <cstdint>
+#include <string>
+#include <codecvt>
+#include <locale>
+#include <unordered_set>
+#include <cstring>
 
 
 
@@ -34,6 +40,11 @@ struct FQuat {
 
 struct FLinearColor {
     float R = 0, G = 0, B = 0, A = 1;
+
+    FLinearColor() = default;
+
+    FLinearColor(float r, float g, float b, float a)
+        : R(r), G(g), B(b), A(a) {}
 };
 
 struct FMatrix {
@@ -74,3 +85,334 @@ struct FCameraCacheEntry {
     unsigned char    Unknown[0xc];  // 0x4..0x10
     FMinimalViewInfo POV;           // 0x10 (0x5b0)
 };
+
+
+template<class T>
+struct TArray
+{
+    friend struct FString;
+
+public:
+    inline TArray()
+    {
+        Data = nullptr;
+        Count = Max = 0;
+    };
+
+    inline int Num() const
+    {
+        return Count;
+    };
+
+    inline T& operator[](int i)
+    {
+        return Data[i];
+    };
+
+    inline const T& operator[](int i) const
+    {
+        return Data[i];
+    };
+
+    inline bool IsValidIndex(int i) const
+    {
+        return i < Num();
+    }
+
+    inline bool IsValid() const
+    {
+        return Data != nullptr && Count > 0;
+    }
+
+    inline T* begin()
+    {
+        return Data;
+    }
+
+    inline T* end()
+    {
+        return Data + Count;
+    }
+
+    inline const T* begin() const
+    {
+        return Data;
+    }
+
+    inline const T* end() const
+    {
+        return Data + Count;
+    }
+
+    void Add(const T& element)
+    {
+        if (Count >= Max)
+        {
+            int newMax = Max == 0 ? 4 : Max * 2;
+            T* newData = new T[newMax];
+
+            if (Data)
+            {
+                for (int i = 0; i < Count; i++)
+                    newData[i] = Data[i];
+
+                delete[] Data;
+            }
+
+            Data = newData;
+            Max = newMax;
+        }
+
+        Data[Count++] = element;
+    }
+
+    void RemoveAt(int index)
+    {
+        if (!IsValidIndex(index))
+            return;
+
+        for (int i = index; i < Count - 1; i++)
+            Data[i] = Data[i + 1];
+
+        Count--;
+    }
+
+    void Reset()
+    {
+        if (Data)
+        {
+            for (int i = 0; i < Count; ++i)
+            {
+                Data[i].~T();
+            }
+
+            operator delete[](Data);
+            Data = nullptr;
+        }
+
+        Count = 0;
+        Max = 0;
+    }
+
+    template <typename... Args>
+    void EmplaceBack(Args&&... args)
+    {
+        if (Count >= Max)
+        {
+            int newMax = Max == 0 ? 4 : Max * 2;
+            T* newData = (T*)::operator new(sizeof(T) * newMax);
+
+            for (int i = 0; i < Count; i++)
+            {
+                new (&newData[i]) T(std::move(Data[i]));
+                Data[i].~T();
+            }
+
+            ::operator delete(Data);
+
+            Data = newData;
+            Max = newMax;
+        }
+
+        new (&Data[Count]) T(std::forward<Args>(args)...);
+        Count++;
+    }
+
+private:
+    T* Data;
+    int32_t Count;
+    int32_t Max;
+};
+
+
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wdeprecated-declarations"
+
+struct FString : private TArray<unsigned short>
+{
+    inline FString()
+    {
+    }
+
+    static FString FromRawUTF16(unsigned short* data, int length)
+    {
+        FString result;
+        result.Data = data;
+        result.Count = result.Max = length > 0 ? length + 1 : 0;
+        return result;
+    }
+
+    FString(const std::wstring s)
+    {
+        Max = Count = !s.empty()
+            ? static_cast<int32_t>((s.length() * 2) + 1)
+            : 0;
+
+        if (Count)
+        {
+            Data = (unsigned short*)(s.data());
+        }
+    }
+
+    FString(const wchar_t* s)
+        : FString(std::wstring(s))
+    {
+    }
+
+    FString(const wchar_t* s, int len)
+        : FString(std::wstring(s, s + len))
+    {
+    }
+
+    FString(const std::string s)
+    {
+        std::wstring_convert<
+            std::codecvt_utf8_utf16<wchar_t>
+        > converter;
+
+        std::wstring ws = converter.from_bytes(s);
+
+        Max = Count = !ws.empty()
+            ? static_cast<int32_t>((ws.length() * 2) + 1)
+            : 0;
+
+        if (Count)
+        {
+            Data = (unsigned short*)(ws.data());
+        }
+    }
+
+    FString(const char* s)
+        : FString(std::string(s))
+    {
+    }
+
+    FString(const char* s, int len)
+        : FString(std::string(s, s + len))
+    {
+    }
+
+    inline bool IsValid() const
+    {
+        return Data != nullptr;
+    }
+
+    inline const wchar_t* ToWString() const
+    {
+        wchar_t* output = new wchar_t[Count + 1];
+
+        for (int i = 0; i < Count; i++)
+        {
+            const char16_t uc = Data[i];
+
+            if (uc - 0xd800u >= 2048u)
+            {
+                output[i] = uc;
+            }
+            else
+            {
+                if ((uc & 0xfffffc00) == 0xd800 &&
+                    (uc & 0xfffffc00) == 0xdc00)
+                {
+                    output[i] =
+                        (uc << 10) + Data[i] - 0x35fdc00;
+                }
+                else
+                {
+                    output[i] = L'?';
+                }
+            }
+        }
+
+        output[Count] = 0;
+        return output;
+    }
+
+    inline const char* ToString() const
+    {
+        thread_local std::string result;
+        result.clear();
+
+        for (int i = 0; i < Count; ++i)
+        {
+            uint32_t codePoint = Data[i];
+
+            if (codePoint >= 0xD800 &&
+                codePoint <= 0xDBFF &&
+                i + 1 < Count)
+            {
+                const uint32_t low = Data[i + 1];
+
+                if (low >= 0xDC00 && low <= 0xDFFF)
+                {
+                    codePoint = 0x10000 +
+                        ((codePoint - 0xD800) << 10) +
+                        (low - 0xDC00);
+
+                    ++i;
+                }
+            }
+
+            if (codePoint <= 0x7F)
+            {
+                result.push_back(static_cast<char>(codePoint));
+            }
+            else if (codePoint <= 0x7FF)
+            {
+                result.push_back(
+                    static_cast<char>(0xC0 | (codePoint >> 6))
+                );
+
+                result.push_back(
+                    static_cast<char>(0x80 | (codePoint & 0x3F))
+                );
+            }
+            else if (codePoint <= 0xFFFF)
+            {
+                result.push_back(
+                    static_cast<char>(0xE0 | (codePoint >> 12))
+                );
+
+                result.push_back(
+                    static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F))
+                );
+
+                result.push_back(
+                    static_cast<char>(0x80 | (codePoint & 0x3F))
+                );
+            }
+            else
+            {
+                result.push_back(
+                    static_cast<char>(0xF0 | (codePoint >> 18))
+                );
+
+                result.push_back(
+                    static_cast<char>(0x80 | ((codePoint >> 12) & 0x3F))
+                );
+
+                result.push_back(
+                    static_cast<char>(0x80 | ((codePoint >> 6) & 0x3F))
+                );
+
+                result.push_back(
+                    static_cast<char>(0x80 | (codePoint & 0x3F))
+                );
+            }
+        }
+
+        return result.c_str();
+    }
+
+    unsigned short* GetData() const
+    {
+        return Data;
+    }
+
+    int GetLength() const
+    {
+        return Count;
+    }
+};
+
+#pragma clang diagnostic pop
