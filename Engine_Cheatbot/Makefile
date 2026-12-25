@@ -17,7 +17,6 @@ cheatbotowner_FILES = $(shell find CheatbotEngine -name '*.cpp' -o -name '*.mm' 
 # Optimization + Warnings ignore
 cheatbotowner_CFLAGS = -fobjc-arc -w -Wno-error -std=c++17 -O3 \
                        -ICheatbotEngine \
-                       -ICheatbotEngine/SDK \
                        -ICheatbotEngine/imgui \
                        -ICheatbotEngine/imgui/Metal
 
