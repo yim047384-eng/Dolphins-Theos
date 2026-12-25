@@ -394,7 +394,7 @@ void DrawTextWithBorder(void* Canvas, const std::string& text, const FVector2D& 
     DrawText(Canvas, text, position, textColor, fontSize);
 }
 
-void DrawFilledRectangle(UCanvas* Canvas, float X, float Y, float W, float H, FLinearColor Color) {
+void DrawFilledRectangle(void* Canvas, float X, float Y, float W, float H, FLinearColor Color) {
     for (float i = 0; i <= H; i += 1.f) {
         K2_DrawLineUI(Canvas,{X - W, Y - i}, {X, Y - i}, 1.f, Color);
     }
