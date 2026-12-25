@@ -350,7 +350,7 @@ void* LoadFont()
             continue;
         }
 
-        Font = reinterpret_cast<UFont*>(FontPtr);
+        Font = return reinterpret_cast<void*>(Font);
     }
 
     return Font;
