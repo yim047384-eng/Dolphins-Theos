@@ -163,6 +163,16 @@ static inline T safe_read(uintptr_t addr) {
     return *reinterpret_cast<T*>(addr);
 }
 
+static FMinimalViewInfo GetPOV() {
+    if (!localPlayerController || !IsValidPtr(localPlayerController)) return {};
+
+    uintptr_t camMgr = safe_read<uintptr_t>(localPlayerController + off::PlayerCameraManager); // 0x548
+    if (!IsValidPtr(camMgr)) return {};
+
+    uintptr_t camCache = camMgr + 0x520;   // CameraCache (FCameraCacheEntry)
+    // POV = camCache + 0x10 — struct read
+    return safe_read<FMinimalViewInfo>(camCache + 0x10);
+}
 uintptr_t GetFullWorld() {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
     if (!slide) return 0;
