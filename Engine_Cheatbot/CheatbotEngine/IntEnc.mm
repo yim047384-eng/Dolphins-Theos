@@ -177,30 +177,30 @@ uintptr_t GetFullWorld() {
 
     return World;
 }
-std::vector<AActor*> GetActors() {
-    auto World = GetFullWorld();
-    if (!World) return {};
-    auto PersistentLevel = safe_read<ULevel*>((uintptr_t)World + 0x30);
-    if (!PersistentLevel) return {};
+
+std::vector<uintptr_t> GetActors() {
+    std::vector<uintptr_t> actors;
+    uintptr_t World = GetFullWorld();
+    if (!World) return actors;
+    uintptr_t PersistentLevel = safe_read<uintptr_t>(World + 0x30);
+    if (!PersistentLevel) return actors;
 
     struct GovnoArray { uintptr_t base; int32_t count; int32_t max; };
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
-    if (!slide) return {};
+    if (!slide) return actors;
 
     using ActorArrayFn = GovnoArray*(*)(uintptr_t);
     auto actorArrayFn = reinterpret_cast<ActorArrayFn>(slide + off::ACTORARRAY_FUN);
-    GovnoArray* arr = actorArrayFn((uintptr_t)PersistentLevel);
-    if (!arr || arr->count <= 0) return {};
+    GovnoArray* arr = actorArrayFn(PersistentLevel);
+    if (!arr || arr->count <= 0) return actors;
 
-    std::vector<AActor*> actors;
     actors.reserve(arr->count);
     for (int i = 0; i < arr->count; i++) {
         uintptr_t Actor = safe_read<uintptr_t>(arr->base + i * sizeof(uintptr_t));
-        if (Actor) actors.push_back(reinterpret_cast<AActor*>(Actor));
+        if (Actor) actors.push_back(Actor);
     }
     return actors;
 }
-
 // ================= NAME SYSTEM =================
 inline uintptr_t GetGnamePtr() {
     uintptr_t fnAddr = GetShadowTrackerAddr(0x10491486CULL);
