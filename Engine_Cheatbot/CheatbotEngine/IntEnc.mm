@@ -57,9 +57,6 @@ uintptr_t localPlayer = 0;
 uintptr_t localPlayerController = 0;
 
 
-int g_screenWidth  = 0;
-int g_screenHeight = 0;
-
 
 
 
@@ -717,8 +714,8 @@ void DrawMSG(void* Canvas) {
 // ========== HOOKING =======================
 // ==========================================
 
-void* (*oriCheatbot)(void *ViewportClient, void *Canvas);
-void* hookCheatbot(void *ViewportClient, void *Canvas) {
+void* (*oriCheatbot)(void* ViewportClient, void* Canvas);
+void* hookCheatbot(void* ViewportClient, void* Canvas) {
     if (!Canvas) return nullptr;
     g_screenWidth  = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEX);
     g_screenHeight = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEY);
