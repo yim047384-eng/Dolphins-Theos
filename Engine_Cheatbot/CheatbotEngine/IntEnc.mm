@@ -9,7 +9,7 @@
 #import <objc/runtime.h>
 #include "imgui.h"
 #include "imgui_impl_metal.h"
-#import "SDK.hpp"
+#include "MathStructs.hpp"
 #include "Tools.h"
 #include <vector>
 #include <string>
@@ -18,7 +18,6 @@
 
 
 using namespace std;
-using namespace SDK;
 
 #define kWidth  [UIScreen mainScreen].bounds.size.width
 #define kHeight [UIScreen mainScreen].bounds.size.height
