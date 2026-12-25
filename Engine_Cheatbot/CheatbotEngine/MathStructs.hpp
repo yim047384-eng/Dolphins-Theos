@@ -1,6 +1,21 @@
 #pragma once
 #include <cmath>
 
+// ─── POV / CameraCache structs (aimbot ke liye) ───
+struct FMinimalViewInfo {
+    FVector  Location;              // 0x0  (0xc)
+    FVector  LocationLocalSpace;    // 0xc  (0xc)
+    FRotator Rotation;              // 0x18 (0xc)
+    float    FOV;                   // 0x24 (0x4)
+    // baaki fields (0x5b0 total) — abhi use nahi
+};
+
+struct FCameraCacheEntry {
+    float            TimeStamp;     // 0x0  (0x4)
+    unsigned char    Unknown[0xc];  // 0x4..0x10
+    FMinimalViewInfo POV;           // 0x10 (0x5b0)
+};
+
 struct FVector {
     float X = 0, Y = 0, Z = 0;
     FVector() = default;
