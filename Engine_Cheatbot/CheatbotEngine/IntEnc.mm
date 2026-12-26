@@ -771,13 +771,19 @@ void SetupPostRenderHook() {
 
 
 
-struct UObject;
+
+
+struct UObject {
+    void** VTable;
+};
+
+struct CB_UGameViewportClient : UObject {};
 
 struct FUObjectItem {
-    uint64_t ObjectOffset; // base-relative offset (SDK mein UObject* tha)[span_1](start_span)[span_1](end_span)
-    int32_t Flags;
-    int32_t ClusterIndex;
-    int32_t SerialNumber;
+    uint64_t Object;       // base-relative offset (SDK mein UObject* tha)
+    int32_t  Flags;
+    int32_t  ClusterIndex;
+    int32_t  SerialNumber;
 
     enum class ObjectFlags : int32_t {
         None = 0,
@@ -799,25 +805,21 @@ struct FUObjectItem {
 };
 
 struct TUObjectArray {
-    uint64_t ObjectsOffset; // base-relative offset to FUObjectItem array[span_2](start_span)[span_2](end_span)
-    int32_t MaxElements;
-    int32_t NumElements;
+    uint64_t Objects;      // base-relative offset to FUObjectItem array
+    int32_t  MaxElements;
+    int32_t  NumElements;
 
-    inline int32_t Num() const {
-        return NumElements;
-    }
+    inline int32_t Num() const { return NumElements; }
 
     inline FUObjectItem* GetItemByIndex(uintptr_t base, int32_t index) const {
-        if (!base || !ObjectsOffset || index < 0 || index >= NumElements) {
-            return nullptr;
-        }
-        auto* items = reinterpret_cast<FUObjectItem*>(base + ObjectsOffset);
+        if (!base || !Objects || index < 0 || index >= NumElements) return nullptr;
+        auto* items = reinterpret_cast<FUObjectItem*>(base + static_cast<uintptr_t>(Objects));
         return &items[index];
     }
 
     inline uintptr_t GetObjectOffsetByIndex(uintptr_t base, int32_t index) const {
         FUObjectItem* item = GetItemByIndex(base, index);
-        return item ? static_cast<uintptr_t>(item->ObjectOffset) : 0;
+        return item ? static_cast<uintptr_t>(item->Object) : 0;
     }
 
     inline UObject* GetByIndex(uintptr_t base, int32_t index) const {
@@ -827,14 +829,19 @@ struct TUObjectArray {
 };
 
 struct FUObjectArray {
-    int32_t ObjFirstGCIndex;
-    int32_t ObjLastNonGCIndex;
-    int32_t MaxObjectsNotConsideredByGC;
-    int32_t OpenForDisregardForGC; // ObjObjects @ 0x10[span_3](start_span)[span_3](end_span)
+    int32_t       ObjFirstGCIndex;
+    int32_t       ObjLastNonGCIndex;
+    int32_t       MaxObjectsNotConsideredByGC;
+    int32_t       OpenForDisregardForGC; // ObjObjects @ 0x10
     TUObjectArray ObjObjects;
 };
 
-void *botcheatxd() {
+
+
+static constexpr uintptr_t kObjObjectsOffset = 0x10;
+
+void *botcheatxd()
+{
     if (!Cheatbotlp) return 0;
 
     static bool hooked = false;
@@ -843,22 +850,33 @@ void *botcheatxd() {
     uintptr_t base = GetShadowTrackerAddr(0);
     if (!base) return 0;
 
-    auto* CheatBotObj = reinterpret_cast<FUObjectArray*>(CHEATBOTOWNER());
-    if (!CheatBotObj) return 0;
+    uintptr_t guobjOffset = CHEATBOTOWNER();
+    if (!guobjOffset) return 0;
 
-    auto& gobjects = CheatBotObj->ObjObjects;
-    for (int i = 0; i < gobjects.Num(); i++) {
-        uintptr_t objOffset = gobjects.GetObjectOffsetByIndex(base, i);
-        if (objOffset && isObjectA(objOffset, "GameViewportClient")) {
-            auto* View = reinterpret_cast<UGameViewportClient*>(base + objOffset);
-            auto vTable = reinterpret_cast<void**>(View->VTable);
-            if (vTable && vTable[134] != reinterpret_cast<void*>(hookCheatbot)) {
+    uintptr_t guobjAddr = (guobjOffset > base) ? guobjOffset : (base + guobjOffset);
+    auto* gobjects = reinterpret_cast<TUObjectArray*>(guobjAddr + kObjObjectsOffset);
+    if (!gobjects) return 0;
+
+    int32_t count = gobjects->Num();
+    if (count <= 0 || count > 2000000) return 0;
+
+    for (int32_t i = 0; i < count; i++)
+    {
+        uintptr_t objOffset = gobjects->GetRawEntryByIndex(base, i);
+        if (objOffset && isObjectA(objOffset, "GameViewportClient"))
+        {
+            auto* View = reinterpret_cast<CB_UGameViewportClient*>(base + objOffset);
+            auto vTable = View ? View->VTable : nullptr;
+            if (vTable && vTable[134] != reinterpret_cast<void*>(hookCheatbot))
+            {
                 oriCheatbot = decltype(oriCheatbot)(vTable[134]);
                 vTable[134] = reinterpret_cast<void*>(hookCheatbot);
                 hooked = true;
+                break;
             }
         }
     }
+
     return 0;
 }
 
