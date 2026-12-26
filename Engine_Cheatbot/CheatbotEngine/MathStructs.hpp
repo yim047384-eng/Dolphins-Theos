@@ -6,7 +6,7 @@
 #include <locale>
 #include <unordered_set>
 #include <cstring>
-
+#include <vector>
 
 
 struct FVector {
@@ -419,7 +419,7 @@ struct FString : private TArray<unsigned short>
 #pragma clang diagnostic pop
 */
 
-template<typename T>
+/*template<typename T>
 struct TArray {
     struct FString;
     
@@ -507,6 +507,191 @@ struct FString : private TArray<unsigned short>
     {
         std::wstring_convert<std::codecvt_utf8_utf16<char16_t>,char16_t> convert;
         return convert.to_bytes(std::u16string(Data, Data + Count)).c_str();
+    }
+};
+*/
+
+
+
+template <typename T>
+struct TArray {
+    T* Data = nullptr;
+    int32_t Count = 0;
+    int32_t Max = 0;
+
+    T& operator[](int32_t idx) noexcept { return Data[idx]; }
+    const T& operator[](int32_t idx) const noexcept { return Data[idx]; }
+};
+
+struct FString : private TArray<uint16_t> {
+    std::vector<uint16_t> Storage;
+
+    FString() noexcept = default;
+
+    explicit FString(const char* utf8) {
+        if (!utf8 || !*utf8) return;
+
+        std::u16string u16;
+        u16.reserve(std::char_traits<char>::length(utf8) + 1);
+
+        const auto* p = reinterpret_cast<const uint8_t*>(utf8);
+        while (*p) {
+            const uint8_t c = *p;
+            if (c < 0x80) {
+                u16.push_back(static_cast<char16_t>(c));
+                ++p;
+            } else if ((c & 0xE0) == 0xC0 && p[1]) {
+                const uint16_t cp = static_cast<uint16_t>(((c & 0x1F) << 6) | (p[1] & 0x3F));
+                u16.push_back(cp);
+                p += 2;
+            } else if ((c & 0xF0) == 0xE0 && p[1] && p[2]) {
+                const uint16_t cp = static_cast<uint16_t>(
+                    ((c & 0x0F) << 12) | ((p[1] & 0x3F) << 6) | (p[2] & 0x3F));
+                u16.push_back(cp);
+                p += 3;
+            } else if ((c & 0xF8) == 0xF0 && p[1] && p[2] && p[3]) {
+                const uint32_t cp =
+                    ((static_cast<uint32_t>(c & 0x07) << 18) |
+                     (static_cast<uint32_t>(p[1] & 0x3F) << 12) |
+                     (static_cast<uint32_t>(p[2] & 0x3F) << 6) |
+                     static_cast<uint32_t>(p[3] & 0x3F)) -
+                    0x10000u;
+                if (cp <= 0xFFFFFu) {
+                    u16.push_back(static_cast<char16_t>(0xD800u | (cp >> 10)));
+                    u16.push_back(static_cast<char16_t>(0xDC00u | (cp & 0x3FFu)));
+                } else {
+                    u16.push_back(u'?');
+                }
+                p += 4;
+            } else {
+                u16.push_back(u'?');
+                ++p;
+            }
+        }
+
+        SetU16(u16);
+    }
+
+    explicit FString(const std::string& s) : FString(s.c_str()) {}
+
+    explicit FString(const char16_t* s) {
+        if (!s || !*s) return;
+        SetU16(std::u16string(s));
+    }
+
+    explicit FString(const wchar_t* s) {
+        if (!s || !*s) return;
+        std::u16string u16;
+        for (const wchar_t* p = s; *p; ++p) {
+            const uint32_t cp = static_cast<uint32_t>(*p);
+            if (cp <= 0xFFFFu) {
+                u16.push_back(static_cast<char16_t>(cp));
+            } else if (cp <= 0x10FFFFu) {
+                const uint32_t v = cp - 0x10000u;
+                u16.push_back(static_cast<char16_t>(0xD800u | (v >> 10)));
+                u16.push_back(static_cast<char16_t>(0xDC00u | (v & 0x3FFu)));
+            } else {
+                u16.push_back(u'?');
+            }
+        }
+        SetU16(u16);
+    }
+
+    // Copy/move re-point Data to this instance's own Storage (never aliases another FString's buffer)
+    FString(const FString& other) {
+        if (other.Storage.empty()) return;
+        Storage = other.Storage;
+        SyncHeader();
+    }
+
+    FString& operator=(const FString& other) {
+        if (this == &other) return *this;
+        Storage = other.Storage;
+        SyncHeader();
+        return *this;
+    }
+
+    FString(FString&& other) noexcept {
+        Storage = std::move(other.Storage);
+        other.Data = nullptr;
+        other.Count = 0;
+        other.Max = 0;
+        SyncHeader();
+    }
+
+    FString& operator=(FString&& other) noexcept {
+        if (this == &other) return *this;
+        Storage = std::move(other.Storage);
+        other.Data = nullptr;
+        other.Count = 0;
+        other.Max = 0;
+        SyncHeader();
+        return *this;
+    }
+
+    bool IsValid() const noexcept {
+        return Data != nullptr && Count > 1;
+    }
+
+    std::u16string ToU16String() const {
+        if (!IsValid()) return {};
+        return std::u16string(reinterpret_cast<const char16_t*>(Data), static_cast<size_t>(Count - 1));
+    }
+
+    std::string ToUtf8() const {
+        if (!IsValid()) return {};
+        std::string out;
+        out.reserve(static_cast<size_t>(Count) * 2);
+
+        const size_t n = static_cast<size_t>(Count - 1);
+        for (size_t i = 0; i < n; ++i) {
+            const uint32_t c = Data[i];
+            if (c < 0x80u) {
+                out.push_back(static_cast<char>(c));
+            } else if (c < 0x800u) {
+                out.push_back(static_cast<char>(0xC0u | (c >> 6)));
+                out.push_back(static_cast<char>(0x80u | (c & 0x3Fu)));
+            } else if (c >= 0xD800u && c <= 0xDBFFu && (i + 1) < n) {
+                const uint32_t lo = Data[i + 1];
+                if (lo >= 0xDC00u && lo <= 0xDFFFu) {
+                    const uint32_t cp = 0x10000u + (((c - 0xD800u) << 10) | (lo - 0xDC00u));
+                    out.push_back(static_cast<char>(0xF0u | (cp >> 18)));
+                    out.push_back(static_cast<char>(0x80u | ((cp >> 12) & 0x3Fu)));
+                    out.push_back(static_cast<char>(0x80u | ((cp >> 6) & 0x3Fu)));
+                    out.push_back(static_cast<char>(0x80u | (cp & 0x3Fu)));
+                    ++i;
+                    continue;
+                }
+                out.append("\xEF\xBF\xBD");
+            } else {
+                out.push_back(static_cast<char>(0xE0u | (c >> 12)));
+                out.push_back(static_cast<char>(0x80u | ((c >> 6) & 0x3Fu)));
+                out.push_back(static_cast<char>(0x80u | (c & 0x3Fu)));
+            }
+        }
+        return out;
+    }
+
+private:
+    void SetU16(const std::u16string& u16) {
+        Storage.resize(u16.size() + 1);
+        for (size_t i = 0; i < u16.size(); ++i) {
+            Storage[i] = static_cast<uint16_t>(u16[i]);
+        }
+        Storage.back() = 0;
+        SyncHeader();
+    }
+
+    void SyncHeader() noexcept {
+        if (Storage.empty()) {
+            Data = nullptr;
+            Count = 0;
+            Max = 0;
+            return;
+        }
+        Data = Storage.data();
+        Count = static_cast<int32_t>(Storage.size());
+        Max = Count;
     }
 };
 
