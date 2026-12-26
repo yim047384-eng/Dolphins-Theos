@@ -761,6 +761,32 @@ void SetupPostRenderHook() {
 
 
 
+
+@interface metalbiew : UIViewController
++ (instancetype)sharedInstance;
+- (void)startOverlay;
+@end
+
+
+@implementation metalbiew
+
++ (instancetype)sharedInstance {
+    static metalbiew *instance = nil;
+    static dispatch_once_t onceToken;
+
+    dispatch_once(&onceToken, ^{
+        instance = [[metalbiew alloc] init];
+    });
+
+    return instance;
+}
+
+- (void)startOverlay {
+    // Existing implementation yahan rakho.
+}
+
+@end
+
 @implementation JHCJDrawView
 
 + (void)load {
