@@ -81,6 +81,9 @@ namespace {
     }
 }
 
+uintptr_t CHEATBOTOWNER() {
+    return GetShadowTrackerAddr(0x109E108E8ULL);
+}
 namespace off {
     constexpr uintptr_t FUN            = 0x1019A422C;
     constexpr uintptr_t DATA           = 0x10A029E80;
