@@ -312,7 +312,10 @@ inline bool isObjectPlayer(uintptr_t addr) {
 
 
 
-
+void (*K2_DrawLineUI)(void* Canvas, FVector2D ScreenPositionA, FVector2D ScreenPositionB, float Thickness, FLinearColor RenderColor);
+void (*K2_DrawTextUI)(void* Canvas, void* RenderFont, const FString & Text, FVector2D ScreenPosition, FLinearColor RenderColor, float Kerning, FLinearColor ShadowColor, FVector2D ShadowOffset, bool bCentreX, bool bCentreY, bool bOutlined, FLinearColor OutlineColor);
+typedef unsigned char BYTE;
+typedef uint32_t UINT32;
 
 void* LoadFont()
 {
