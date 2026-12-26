@@ -775,7 +775,7 @@ void SetupPostRenderHook() {
             *(uintptr_t *)&K2_DrawTextUI = Base + 0x601EB1C;
 
             if (Cheatbotlp) {
-                botcheatxd();   // yeh already GameViewportClient hook karta hai (hookCheatbot via vTable[134])
+                SetupPostRenderHook();   // yeh already GameViewportClient hook karta hai (hookCheatbot via vTable[134])
             }
         });
 }
