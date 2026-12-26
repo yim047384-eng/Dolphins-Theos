@@ -426,7 +426,6 @@ bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
 void DrawESP(void* Canvas) {
     if (!Canvas || !localPlayer || !localPlayerController) return;
 
-    
 
     int totalEnemies = 0, totalBots = 0;
 
@@ -730,7 +729,7 @@ void* hookCheatbot(void *ViewportClient, void *Canvas) {
     return oriCheatbot(ViewportClient, Canvas);
 }
 
-/*
+
 uintptr_t GetGameViewport() {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
     if (!slide) return 0;
@@ -763,13 +762,13 @@ void SetupPostRenderHook() {
     }
 }
 
-*/
 
 
 
 
 
 
+/*
 void* botcheatxd() {
     if (!Cheatbotlp) return nullptr;
 
@@ -838,6 +837,7 @@ void* botcheatxd() {
     }
     return nullptr;
 }
+*/
 
 
 @interface metalbiew : UIViewController
@@ -879,7 +879,7 @@ void* botcheatxd() {
             *(uintptr_t *)&K2_DrawTextUI = Base + 0x10601EB1C;
 
             if (Cheatbotlp) {
-                botcheatxd();   // yeh already GameViewportClient hook karta hai (hookCheatbot via vTable[134])
+                SetupPostRenderHook();   // yeh already GameViewportClient hook karta hai (hookCheatbot via vTable[134])
             }
         });
 }
