@@ -773,9 +773,6 @@ void SetupPostRenderHook() {
 
 
 
-#pragma once
-#include <cstdint>
-#include <type_traits>
 
 struct UObject;
 
@@ -856,6 +853,10 @@ struct FUObjectArray
     int32_t MaxObjectsNotConsideredByGC;
     int32_t OpenForDisregardForGC; // ObjObjects @ +0x10
     TUObjectArray ObjObjects;
+};
+
+struct CB_UGameViewportClient {
+    void** VTable;
 };
 
 static constexpr uintptr_t kObjObjectsOffset = 0x10;
