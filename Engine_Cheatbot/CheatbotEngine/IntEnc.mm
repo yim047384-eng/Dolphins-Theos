@@ -628,7 +628,7 @@ void DrawESP(void* Canvas) {
     }
 
     // ─── Vehicle loop ───
-    if (isVehicleEsp) {
+    if (isTextEsp) {
         for (auto& Actor : Actors) {
             if (!Actor) continue;
             if (!isObjectA((uintptr_t)Actor, "STExtraVehicleBase")) continue;
@@ -683,7 +683,6 @@ void DrawMSG(void* Canvas) {
 
 
 void (*oriCheatbot)(void* ViewportClient, void* Canvas) = nullptr;
-
 void hookCheatbot(void* ViewportClient, void* Canvas) {
     // Original pehle chalao
     if (oriCheatbot)
@@ -754,7 +753,7 @@ void SetupPostRenderHook() {
     if (!vTable) return;
 
     if (vTable[134] != (void*)hookCheatbot) {
-        oriPostRender = decltype(oriPostRender)(vTable[134]);
+        oriCheatbot = decltype(oriCheatbot)(vTable[134]);
         vTable[134] = (void*)hookCheatbot;
         hooked = true;
     }
