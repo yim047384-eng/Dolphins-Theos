@@ -773,132 +773,73 @@ void SetupPostRenderHook() {
 
 
 
-
-struct UObject;
-
-struct FUObjectItem
-{
-    uintptr_t Object; // offset-base ya runtime addr (stride 0x10 ke mutabik)
-    int32_t Flags;
-    int32_t ClusterIndex;
-    int32_t SerialNumber;
-
-    enum class ObjectFlags : int32_t
-    {
-        None = 0,
-        Native = 1 << 25,
-        Async = 1 << 26,
-        AsyncLoading = 1 << 27,
-        Unreachable = 1 << 28,
-        PendingKill = 1 << 29,
-        RootSet = 1 << 30,
-        NoStrongReference = 1 << 31
-    };
-
-    inline bool IsUnreachable() const
-    {
-        return !!(Flags & static_cast<std::underlying_type_t<ObjectFlags>>(ObjectFlags::Unreachable));
-    }
-
-    inline bool IsPendingKill() const
-    {
-        return !!(Flags & static_cast<std::underlying_type_t<ObjectFlags>>(ObjectFlags::PendingKill));
-    }
-};
-
-struct TUObjectArray
-{
-    inline int32_t Num() const
-    {
-        return NumElements;
-    }
-
-    inline uintptr_t GetRawEntryByIndex(uintptr_t base, int32_t index) const
-    {
-        if (!Objects || index < 0 || index >= NumElements) return 0;
-        auto* raw = reinterpret_cast<const uint8_t*>(Objects) + (static_cast<uintptr_t>(index) * 0x10);
-        uintptr_t val = 0;
-        __builtin_memcpy(&val, raw, sizeof(val));
-        return (base && val > base) ? (val - base) : val;
-    }
-
-    inline UObject* GetByIndex(uintptr_t base, int32_t index) const
-    {
-        uintptr_t entry = GetRawEntryByIndex(base, index);
-        if (!entry) return nullptr;
-        uintptr_t addr = (base && entry < base) ? (base + entry) : entry;
-        return reinterpret_cast<UObject*>(addr);
-    }
-
-    inline FUObjectItem* GetItemByIndex(int32_t index) const
-    {
-        if (Objects && index >= 0 && index < NumElements)
-        {
-            auto* raw = reinterpret_cast<const uint8_t*>(Objects) + (static_cast<uintptr_t>(index) * 0x10);
-            return reinterpret_cast<FUObjectItem*>(const_cast<uint8_t*>(raw));
-        }
-        return nullptr;
-    }
-
-private:
-    FUObjectItem* Objects;
-    int32_t MaxElements;
-    int32_t NumElements;
-};
-
-struct FUObjectArray
-{
-    int32_t ObjFirstGCIndex;
-    int32_t ObjLastNonGCIndex;
-    int32_t MaxObjectsNotConsideredByGC;
-    int32_t OpenForDisregardForGC; // ObjObjects @ +0x10
-    TUObjectArray ObjObjects;
-};
-
-struct CB_UGameViewportClient {
-    void** VTable;
-};
-
-static constexpr uintptr_t kObjObjectsOffset = 0x10;
-
-void *botcheatxd()
-{
-    if (!Cheatbotlp) return 0;
+void* botcheatxd() {
+    if (!Cheatbotlp) return nullptr;
 
     static bool hooked = false;
-    if (hooked) return 0;
+    if (hooked) return nullptr;
 
-    uintptr_t base = GetShadowTrackerAddr(0);
-    if (!base) return 0;
+    uintptr_t GUObjectArray = CHEATBOTOWNER();
+    if (!IsValidPtr(GUObjectArray)) return nullptr;
 
-    uintptr_t guobjOffset = CHEATBOTOWNER();
-    if (!guobjOffset) return 0;
+    // FUObjectArray layout (common)
+    // 0x0  - something
+    // 0x10 - ObjObjects (FChunkedFixedUObjectArray)
+    
+    // FChunkedFixedUObjectArray usually:
+    // +0x00 : Objects (uintptr_t**)
+    // +0x08 : MaxElements / something
+    // +0x0C : NumElements (int32)
 
-    uintptr_t guobjAddr = (guobjOffset > base) ? guobjOffset : (base + guobjOffset);
-    auto* gobjects = reinterpret_cast<TUObjectArray*>(guobjAddr + kObjObjectsOffset);
-    if (!gobjects) return 0;
+    uintptr_t ObjObjects = safe_read<uintptr_t>(GUObjectArray + 0x10);  // adjust if needed
+    if (!IsValidPtr(ObjObjects)) return nullptr;
 
-    int32_t count = gobjects->Num();
-    if (count <= 0 || count > 2000000) return 0;
+    int32_t Num = safe_read<int32_t>(ObjObjects + 0x0C);   // NumElements
+    if (Num <= 0 || Num > 500000) return nullptr;
 
-    for (int32_t i = 0; i < count; i++)
-    {
-        uintptr_t objOffset = gobjects->GetRawEntryByIndex(base, i);
-        if (objOffset && isObjectA(objOffset, "GameViewportClient"))
-        {
-            auto* View = reinterpret_cast<CB_UGameViewportClient*>(base + objOffset);
-            auto vTable = View ? View->VTable : nullptr;
-            if (vTable && vTable[134] != reinterpret_cast<void*>(hookCheatbot))
-            {
-                oriCheatbot = decltype(oriCheatbot)(vTable[134]);
-                vTable[134] = reinterpret_cast<void*>(hookCheatbot);
-                hooked = true;
-                break;
+    uintptr_t Objects = safe_read<uintptr_t>(ObjObjects + 0x00); // chunk array
+    if (!IsValidPtr(Objects)) return nullptr;
+
+    for (int i = 0; i < Num; i++) {
+        // Chunked array reading (common pattern)
+        int chunkIndex = i / 0x10000;          // 65536
+        int withinChunk = i % 0x10000;
+
+        uintptr_t chunk = safe_read<uintptr_t>(Objects + chunkIndex * sizeof(uintptr_t));
+        if (!IsValidPtr(chunk)) continue;
+
+        uintptr_t obj = safe_read<uintptr_t>(chunk + withinChunk * sizeof(uintptr_t));
+        if (!IsValidPtr(obj)) continue;
+
+        if (isObjectA(obj, "GameViewportClient")) {
+            void** vTable = *(void***)obj;
+            if (!vTable) continue;
+
+            if (vTable[134] != (void*)hookCheatbot) {
+                oriCheatbot = (decltype(oriCheatbot))vTable[134];
+
+                kern_return_t kr = vm_protect(mach_task_self(),
+                    (vm_address_t)&vTable[134],
+                    sizeof(void*),
+                    false,
+                    VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
+
+                if (kr == KERN_SUCCESS) {
+                    vTable[134] = (void*)hookCheatbot;
+
+                    vm_protect(mach_task_self(),
+                        (vm_address_t)&vTable[134],
+                        sizeof(void*),
+                        false,
+                        VM_PROT_READ | VM_PROT_EXECUTE);
+
+                    hooked = true;
+                    break;
+                }
             }
         }
     }
-
-    return 0;
+    return nullptr;
 }
 
 
