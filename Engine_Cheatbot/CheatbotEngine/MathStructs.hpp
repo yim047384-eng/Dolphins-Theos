@@ -38,6 +38,7 @@ struct FQuat {
     float X = 0, Y = 0, Z = 0, W = 1;
 };
 
+/*
 struct FLinearColor {
     float R = 0, G = 0, B = 0, A = 1;
 
@@ -45,6 +46,13 @@ struct FLinearColor {
 
     FLinearColor(float r, float g, float b, float a)
         : R(r), G(g), B(b), A(a) {}
+};*/
+
+struct FLinearColor {
+    float R;
+    float G;
+    float B;
+    float A;
 };
 
 struct FMatrix {
@@ -86,7 +94,7 @@ struct FCameraCacheEntry {
     FMinimalViewInfo POV;           // 0x10 (0x5b0)
 };
 
-
+/*
 template<class T>
 struct TArray
 {
@@ -416,6 +424,98 @@ struct FString : private TArray<unsigned short>
 };
 
 #pragma clang diagnostic pop
+*/
+
+template<typename T>
+struct TArray {
+    struct FString;
+    
+    T* Data;
+    int32_t Count;
+    int32_t Max;
+    
+    T &operator[](int idx) {
+        return Data[idx];
+    }
+
+    T &operator[](int idx) const {
+        return Data[idx];
+    }
+     
+  
+};
+
+
+
+struct FString : private TArray<unsigned short>
+{
+    FString()
+    {
+    }
+
+    FString(const std::wstring s)
+    {
+        Max = Count = !s.empty() ? (s.length() * 2) + 1 : 0;
+        if (Count)
+        {
+            Data = (unsigned short *)(s.data());
+        }
+    }
+
+    FString(const wchar_t *s) : FString(std::wstring(s)) {
+    }
+
+    FString(const wchar_t *s, int len) : FString(std::wstring(s, s + len)) {
+    }
+
+    FString(const std::string s) {
+        std::wstring_convert<std::codecvt_utf8_utf16<wchar_t>> converter;
+        std::wstring ws = converter.from_bytes(s);
+
+        Max = Count = !ws.empty() ? (ws.length() * 2) + 1 : 0;
+        if (Count)
+        {
+            Data = (unsigned short *)(ws.data());
+        }
+    }
+
+    FString(const char *s) : FString(std::string(s)) {
+    }
+
+    FString(const char *s, int len) : FString(std::string(s, s + len)) {
+    }
+
+    bool IsValid() const
+    {
+        return Data != nullptr;
+    }
+
+    const wchar_t* ToWString() const
+    {
+        wchar_t *output = new wchar_t[Count + 1];
+
+        for (int i = 0; i < Count; i++) {
+            const char16_t uc = Data[i];
+            if (uc - 0xd800u >= 2048u) {
+                output[i] = uc;
+            } else {
+                if ((uc & 0xfffffc00) == 0xd800 && (uc & 0xfffffc00) == 0xdc00)
+                    output[i] = (uc << 10) + Data[i] - 0x35fdc00;
+                else
+                    output[i] = L'?';
+            }
+        }
+
+        output[Count] = 0;
+        return output;
+    }
+
+   const char* ToString() const
+    {
+        std::wstring_convert<std::codecvt_utf8_utf16<char16_t>,char16_t> convert;
+        return convert.to_bytes(std::u16string(Data, Data + Count)).c_str();
+    }
+};
 
 static const char* GetVehicleName(uint8_t type) {
     switch (type) {
