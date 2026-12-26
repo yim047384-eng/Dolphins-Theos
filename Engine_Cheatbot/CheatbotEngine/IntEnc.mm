@@ -312,13 +312,7 @@ inline bool isObjectPlayer(uintptr_t addr) {
 
 
 
-// off{} namespace mein yeh offsets confirm karo apne SDK se:
-constexpr uintptr_t GEngine   = 0x???;  // GEngine global pointer ka offset (binary mein)
-constexpr uintptr_t SMALLFONT = 0x???;  // UEngine class ke andar SmallFont/MediumFont field offset
 
-// ==========================================
-
-uintptr_t Font = 0;
 
 void* LoadFont()
 {
