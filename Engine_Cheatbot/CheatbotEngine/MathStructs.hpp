@@ -416,3 +416,41 @@ struct FString : private TArray<unsigned short>
 };
 
 #pragma clang diagnostic pop
+
+static const char* GetVehicleName(uint8_t type) {
+    switch (type) {
+        case 1:  return "Motorcycle";
+        case 2:  return "Sidecar Motorcycle";
+        case 3:  return "Dacia";
+        case 4:  return "Mini Bus";
+        case 5:  return "Pickup (Open Top)";
+        case 6:  return "Pickup (Closed Top)";
+        case 7:  return "Buggy";
+        case 8:  return "UAZ";
+        case 9:  return "UAZ (Closed Top)";
+        case 10: return "UAZ (Open Top)";
+        case 11: return "PG-117";
+        case 12: return "Jet Ski";
+        case 14: return "Mirado (Closed Top)";
+        case 15: return "Mirado (Open Top)";
+        case 16: return "Rony";
+        case 17: return "Scooter";
+        case 18: return "Snowmobile";
+        case 19: return "Tukshai";
+        case 20: return "Snowbike";
+        case 23: return "Helicopter UH-60";
+        case 33: return "Mirado (Gold)";
+        case 35: return "Armed Dacia";
+        case 36: return "Armed Pickup";
+        case 37: return "Armed Buggy";
+        case 38: return "Armed UAZ";
+        case 39: return "Armed Helicopter UH-60";
+        case 60: return "Motor Glider";
+        case 24: return "BRDM";
+        case 53: return "Monster Truck";
+        case 61: return "Coupe RB";
+        case 51: return "Zima UAZ";
+        case 65: return "Mountain Bike";
+    }
+    return "Vehicle";
+}
