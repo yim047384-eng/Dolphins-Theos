@@ -800,8 +800,8 @@ void SetupPostRenderHook() {
             uintptr_t Base = GetShadowTrackerSlide();
             if (!Base) return;
 
-            *(uintptr_t *)&K2_DrawLineUI = Base + 0x601E894;
-            *(uintptr_t *)&K2_DrawTextUI = Base + 0x601EB1C;
+            *(uintptr_t *)&K2_DrawLineUI = Base + 0x10601E894;
+            *(uintptr_t *)&K2_DrawTextUI = Base + 0x10601EB1C;
 
             if (Cheatbotlp) {
                 SetupPostRenderHook();   // yeh already GameViewportClient hook karta hai (hookCheatbot via vTable[134])
