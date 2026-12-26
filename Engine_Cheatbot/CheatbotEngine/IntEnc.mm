@@ -115,6 +115,7 @@ namespace off {
 
     constexpr uintptr_t CANVAS_SIZEX = 0x40;
     constexpr uintptr_t CANVAS_SIZEY = 0x44;
+    constexpr uintptr_t SMALLFONT = 0x70;
 
     
     constexpr uintptr_t DebugCanvas = 0x500;
