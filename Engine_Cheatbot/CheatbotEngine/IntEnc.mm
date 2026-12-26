@@ -312,6 +312,14 @@ inline bool isObjectPlayer(uintptr_t addr) {
 
 
 
+// off{} namespace mein yeh offsets confirm karo apne SDK se:
+constexpr uintptr_t GEngine   = 0x???;  // GEngine global pointer ka offset (binary mein)
+constexpr uintptr_t SMALLFONT = 0x???;  // UEngine class ke andar SmallFont/MediumFont field offset
+
+// ==========================================
+
+uintptr_t Font = 0;
+
 void* LoadFont()
 {
     static uintptr_t GEngine = 0;
@@ -319,66 +327,30 @@ void* LoadFont()
     while (!Font)
     {
         uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
-
-        if (!slide)
-        {
-            sleep(1);
-            continue;
-        }
+        if (!slide) { sleep(1); continue; }
 
         if (!GEngine)
-        {
-            GEngine = safe_read<uintptr_t>(
-                slide + off::GEngine
-            );
-        }
+            GEngine = safe_read<uintptr_t>(slide + off::GEngine);
 
-        if (!GEngine)
-        {
-            sleep(1);
-            continue;
-        }
+        if (!GEngine) { sleep(1); continue; }
 
-        uintptr_t FontPtr = safe_read<uintptr_t>(
-            GEngine + off::SMALLFONT);
+        uintptr_t FontPtr = safe_read<uintptr_t>(GEngine + off::SMALLFONT);
+        if (!FontPtr) { sleep(1); continue; }
 
-        if (!FontPtr)
-        {
-            sleep(1);
-            continue;
-        }
-
-        Font = return reinterpret_cast<uintptr_t>(Font);
+        Font = FontPtr;
     }
 
-    return Font;
+    return (void*)Font;
 }
-
-void (*K2_DrawLineUI)(void* Canvas, FVector2D ScreenPositionA, FVector2D ScreenPositionB, float Thickness, FLinearColor RenderColor);
-void (*K2_DrawTextUI)(void* Canvas, void* RenderFont, const FString & Text, FVector2D ScreenPosition, FLinearColor RenderColor, float Kerning, FLinearColor ShadowColor, FVector2D ShadowOffset, bool bCentreX, bool bCentreY, bool bOutlined, FLinearColor OutlineColor);
-typedef unsigned char BYTE;
-typedef uint32_t UINT32;
-
 
 void DrawText(void* Canvas, const std::string& text, const FVector2D& position, FLinearColor color, float fontSize) {
     if (!Canvas || !Font) return;
 
-    uintptr_t FontPtr = reinterpret_cast<uintptr_t>(Font);
+    Memory::safe_write<int>(Font + 0x134, static_cast<int>(fontSize));
 
-    Memory::safe_write<int>(
+    K2_DrawTextUI(Canvas, (UFont*)Font, FString(text.c_str()), {position.X, position.Y}, color, 1.f, {}, {}, false, false, true, FLinearColor(0,0,0,0));
 
-        FontPtr + 0x134,
-
-        static_cast<int>(fontSize)
-
-    );
-
-    K2_DrawTextUI(Canvas,Font, FString(text.c_str()), {position.X, position.Y}, color, 1.f, {}, {}, false, false, true, FLinearColor(0,0,0,0));
-    Memory::safe_write<int>(
-
-        FontPtr + 0x134,
-
-        13);
+    Memory::safe_write<int>(Font + 0x134, 13);
 }
 
 void DrawTextWithBorder(void* Canvas, const std::string& text, const FVector2D& position, FLinearColor textColor, FLinearColor borderColor, float fontSize) {
@@ -394,26 +366,22 @@ void DrawTextWithBorder(void* Canvas, const std::string& text, const FVector2D& 
 
 void DrawFilledRectangle(void* Canvas, float X, float Y, float W, float H, FLinearColor Color) {
     for (float i = 0; i <= H; i += 1.f) {
-        K2_DrawLineUI(Canvas,{X - W, Y - i}, {X, Y - i}, 1.f, Color);
+        K2_DrawLineUI(Canvas, {X - W, Y - i}, {X, Y - i}, 1.f, Color);
     }
 }
 
 void DrawLine(void* Canvas, FVector2D posFrom, FVector2D posTo, float Thickness, FLinearColor Color) {
-    K2_DrawLineUI(Canvas,{posFrom.X, posFrom.Y}, {posTo.X, posTo.Y}, Thickness, Color);
+    K2_DrawLineUI(Canvas, {posFrom.X, posFrom.Y}, {posTo.X, posTo.Y}, Thickness, Color);
 }
+
 void DrawTextSafe(void* Canvas, FString Text, FVector2D Pos, FLinearColor Color, int size = 12) {
     if (!Font || !Canvas) return;
-    uintptr_t FontPtr = reinterpret_cast<uintptr_t>(Font);
 
-    Memory::safe_write<int>(
+    Memory::safe_write<int>(Font + 0x134, static_cast<int>(size));
 
-        FontPtr + 0x134,
-
-        static_cast<int>(size)
-
-    );
-    K2_DrawTextUI(Canvas,Font, Text, Pos, Color, 1.0f, FLinearColor(0,0,0,0), FVector2D(0,0), true, true, true, FLinearColor(0,0,0,1));
+    K2_DrawTextUI(Canvas, (UFont*)Font, Text, Pos, Color, 1.0f, FLinearColor(0,0,0,0), FVector2D(0,0), true, true, true, FLinearColor(0,0,0,1));
 }
+    
 /*
 void DrawFilledRectangle(void* Canvas, float X, float Y, float W, float H, FLinearColor Color) {
     float startY = Y - H;
