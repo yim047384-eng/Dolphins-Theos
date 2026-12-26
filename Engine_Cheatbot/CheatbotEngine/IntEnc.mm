@@ -345,7 +345,7 @@ void DrawText(void* Canvas, const std::string& text, const FVector2D& position, 
 
     Memory::safe_write<int>(Font + 0x134, static_cast<int>(fontSize));
 
-    K2_DrawTextUI(Canvas, (UFont*)Font, FString(text.c_str()), {position.X, position.Y}, color, 1.f, {}, {}, false, false, true, FLinearColor(0,0,0,0));
+    K2_DrawTextUI(Canvas, (void*)Font, FString(text.c_str()), {position.X, position.Y}, color, 1.f, {}, {}, false, false, true, FLinearColor(0,0,0,0));
 
     Memory::safe_write<int>(Font + 0x134, 13);
 }
@@ -376,7 +376,7 @@ void DrawTextSafe(void* Canvas, FString Text, FVector2D Pos, FLinearColor Color,
 
     Memory::safe_write<int>(Font + 0x134, static_cast<int>(size));
 
-    K2_DrawTextUI(Canvas, (UFont*)Font, Text, Pos, Color, 1.0f, FLinearColor(0,0,0,0), FVector2D(0,0), true, true, true, FLinearColor(0,0,0,1));
+    K2_DrawTextUI(Canvas, (void*)Font, Text, Pos, Color, 1.0f, FLinearColor(0,0,0,0), FVector2D(0,0), true, true, true, FLinearColor(0,0,0,1));
 }
     
 /*
