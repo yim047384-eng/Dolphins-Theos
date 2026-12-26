@@ -773,19 +773,21 @@ void SetupPostRenderHook() {
 
 
 
-struct UObject {
-    void** VTable;
-};
+#pragma once
+#include <cstdint>
+#include <type_traits>
 
-struct CB_UGameViewportClient : UObject {};
+struct UObject;
 
-struct FUObjectItem {
-    uint64_t Object;       // base-relative offset (SDK mein UObject* tha)
-    int32_t  Flags;
-    int32_t  ClusterIndex;
-    int32_t  SerialNumber;
+struct FUObjectItem
+{
+    uintptr_t Object; // offset-base ya runtime addr (stride 0x10 ke mutabik)
+    int32_t Flags;
+    int32_t ClusterIndex;
+    int32_t SerialNumber;
 
-    enum class ObjectFlags : int32_t {
+    enum class ObjectFlags : int32_t
+    {
         None = 0,
         Native = 1 << 25,
         Async = 1 << 26,
@@ -796,47 +798,65 @@ struct FUObjectItem {
         NoStrongReference = 1 << 31
     };
 
-    inline bool IsUnreachable() const {
+    inline bool IsUnreachable() const
+    {
         return !!(Flags & static_cast<std::underlying_type_t<ObjectFlags>>(ObjectFlags::Unreachable));
     }
-    inline bool IsPendingKill() const {
+
+    inline bool IsPendingKill() const
+    {
         return !!(Flags & static_cast<std::underlying_type_t<ObjectFlags>>(ObjectFlags::PendingKill));
     }
 };
 
-struct TUObjectArray {
-    uint64_t Objects;      // base-relative offset to FUObjectItem array
-    int32_t  MaxElements;
-    int32_t  NumElements;
-
-    inline int32_t Num() const { return NumElements; }
-
-    inline FUObjectItem* GetItemByIndex(uintptr_t base, int32_t index) const {
-        if (!base || !Objects || index < 0 || index >= NumElements) return nullptr;
-        auto* items = reinterpret_cast<FUObjectItem*>(base + static_cast<uintptr_t>(Objects));
-        return &items[index];
+struct TUObjectArray
+{
+    inline int32_t Num() const
+    {
+        return NumElements;
     }
 
-    inline uintptr_t GetObjectOffsetByIndex(uintptr_t base, int32_t index) const {
-        FUObjectItem* item = GetItemByIndex(base, index);
-        return item ? static_cast<uintptr_t>(item->Object) : 0;
+    inline uintptr_t GetRawEntryByIndex(uintptr_t base, int32_t index) const
+    {
+        if (!Objects || index < 0 || index >= NumElements) return 0;
+        auto* raw = reinterpret_cast<const uint8_t*>(Objects) + (static_cast<uintptr_t>(index) * 0x10);
+        uintptr_t val = 0;
+        __builtin_memcpy(&val, raw, sizeof(val));
+        return (base && val > base) ? (val - base) : val;
     }
 
-    inline UObject* GetByIndex(uintptr_t base, int32_t index) const {
-        uintptr_t off = GetObjectOffsetByIndex(base, index);
-        return (base && off) ? reinterpret_cast<UObject*>(base + off) : nullptr;
+    inline UObject* GetByIndex(uintptr_t base, int32_t index) const
+    {
+        uintptr_t entry = GetRawEntryByIndex(base, index);
+        if (!entry) return nullptr;
+        uintptr_t addr = (base && entry < base) ? (base + entry) : entry;
+        return reinterpret_cast<UObject*>(addr);
     }
+
+    inline FUObjectItem* GetItemByIndex(int32_t index) const
+    {
+        if (Objects && index >= 0 && index < NumElements)
+        {
+            auto* raw = reinterpret_cast<const uint8_t*>(Objects) + (static_cast<uintptr_t>(index) * 0x10);
+            return reinterpret_cast<FUObjectItem*>(const_cast<uint8_t*>(raw));
+        }
+        return nullptr;
+    }
+
+private:
+    FUObjectItem* Objects;
+    int32_t MaxElements;
+    int32_t NumElements;
 };
 
-struct FUObjectArray {
-    int32_t       ObjFirstGCIndex;
-    int32_t       ObjLastNonGCIndex;
-    int32_t       MaxObjectsNotConsideredByGC;
-    int32_t       OpenForDisregardForGC; // ObjObjects @ 0x10
+struct FUObjectArray
+{
+    int32_t ObjFirstGCIndex;
+    int32_t ObjLastNonGCIndex;
+    int32_t MaxObjectsNotConsideredByGC;
+    int32_t OpenForDisregardForGC; // ObjObjects @ +0x10
     TUObjectArray ObjObjects;
 };
-
-
 
 static constexpr uintptr_t kObjObjectsOffset = 0x10;
 
