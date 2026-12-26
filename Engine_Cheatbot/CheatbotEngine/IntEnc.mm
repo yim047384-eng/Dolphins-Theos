@@ -81,9 +81,7 @@ namespace {
     }
 }
 
-uintptr_t CHEATBOTOWNER() {
-    return GetShadowTrackerAddr(0x109E108E8ULL);
-}
+
 namespace off {
     constexpr uintptr_t FUN            = 0x1019A422C;
     constexpr uintptr_t DATA           = 0x10A029E80;
@@ -673,12 +671,12 @@ void DrawMSG(void* Canvas) {
     g_screenWidth  = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEX);
     g_screenHeight = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEY);
 
-    DrawTextSafe(Canvas, FString(" @1hac134"), 
-                 FVector2D(g_screenWidth - 110.f, g_screenHeight - 45.f), 
-                 FLinearColor(1.0f, 0.15f, 0.15f, 0.9f), 16);
-    //DrawTextSafe(Canvas, FString("OnyrixCheat IOS BGMI"),
-                 //{(float)g_screenWidth / 150 + g_screenWidth / 1.3f, (float)g_screenHeight - 40.0f},
-                // FLinearColor(1,0,0,1), 20);
+  //  DrawTextSafe(Canvas, FString(" @1hac134"), 
+      //           FVector2D(g_screenWidth - 110.f, g_screenHeight - 45.f), 
+        //         FLinearColor(1.0f, 0.15f, 0.15f, 0.9f), 16);
+    DrawTextSafe(Canvas, FString("OnyrixCheat IOS BGMI"),
+                 {(float)g_screenWidth / 150 + g_screenWidth / 1.3f, (float)g_screenHeight - 40.0f},
+                 FLinearColor(1,0,0,1), 20);
 }
 
 // ==========================================
@@ -768,76 +766,7 @@ void SetupPostRenderHook() {
 
 
 
-/*
-void* botcheatxd() {
-    if (!Cheatbotlp) return nullptr;
 
-    static bool hooked = false;
-    if (hooked) return nullptr;
-
-    uintptr_t GUObjectArray = CHEATBOTOWNER();
-    if (!IsValidPtr(GUObjectArray)) return nullptr;
-
-    // FUObjectArray layout (common)
-    // 0x0  - something
-    // 0x10 - ObjObjects (FChunkedFixedUObjectArray)
-    
-    // FChunkedFixedUObjectArray usually:
-    // +0x00 : Objects (uintptr_t**)
-    // +0x08 : MaxElements / something
-    // +0x0C : NumElements (int32)
-
-    uintptr_t ObjObjects = safe_read<uintptr_t>(GUObjectArray + 0x10);  // adjust if needed
-    if (!IsValidPtr(ObjObjects)) return nullptr;
-
-    int32_t Num = safe_read<int32_t>(ObjObjects + 0x0C);   // NumElements
-    if (Num <= 0 || Num > 500000) return nullptr;
-
-    uintptr_t Objects = safe_read<uintptr_t>(ObjObjects + 0x00); // chunk array
-    if (!IsValidPtr(Objects)) return nullptr;
-
-    for (int i = 0; i < Num; i++) {
-        // Chunked array reading (common pattern)
-        int chunkIndex = i / 0x10000;          // 65536
-        int withinChunk = i % 0x10000;
-
-        uintptr_t chunk = safe_read<uintptr_t>(Objects + chunkIndex * sizeof(uintptr_t));
-        if (!IsValidPtr(chunk)) continue;
-
-        uintptr_t obj = safe_read<uintptr_t>(chunk + withinChunk * sizeof(uintptr_t));
-        if (!IsValidPtr(obj)) continue;
-
-        if (isObjectA(obj, "GameViewportClient")) {
-            void** vTable = *(void***)obj;
-            if (!vTable) continue;
-
-            if (vTable[134] != (void*)hookCheatbot) {
-                oriCheatbot = (decltype(oriCheatbot))vTable[134];
-
-                kern_return_t kr = vm_protect(mach_task_self(),
-                    (vm_address_t)&vTable[134],
-                    sizeof(void*),
-                    false,
-                    VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
-
-                if (kr == KERN_SUCCESS) {
-                    vTable[134] = (void*)hookCheatbot;
-
-                    vm_protect(mach_task_self(),
-                        (vm_address_t)&vTable[134],
-                        sizeof(void*),
-                        false,
-                        VM_PROT_READ | VM_PROT_EXECUTE);
-
-                    hooked = true;
-                    break;
-                }
-            }
-        }
-    }
-    return nullptr;
-}
-*/
 
 
 @interface metalbiew : UIViewController
