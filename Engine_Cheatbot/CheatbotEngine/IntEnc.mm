@@ -616,11 +616,12 @@ void DrawESP(void* Canvas) {
             FLinearColor nameColor = isBot ? MainBlue : MainYellow;
 
             FVector2D NamePos = { RootPosition.X - 20.f, RootPosition.Y + 15.0f };
-            DrawText(Canvas, FString(playerName.c_str()), NamePos, nameColor, strokeBlack, 15, true);
+            DrawTextWithBorder(Canvas, playerName, NamePos, nameColor, strokeBlack, 15);
+        
 
             std::string distText = std::to_string(static_cast<int>(Distance)) + "m";
             FVector2D DistPos = { RootPosition.X - 20.f, RootPosition.Y + 30.0f };
-            DrawText(Canvas, FString(distText.c_str()), DistPos, MainWhite, strokeBlack, 15, true);
+            DrawTextWithBorder(Canvas, distText, DistPos, MainWhite, strokeBlack, 15);
         }
 
         if (isBot) totalBots++; else totalEnemies++;
