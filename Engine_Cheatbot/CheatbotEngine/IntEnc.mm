@@ -675,8 +675,8 @@ void DrawMSG(void* Canvas) {
                  FVector2D(g_screenWidth - 110.f, g_screenHeight - 45.f), 
                  FLinearColor(1.0f, 0.15f, 0.15f, 0.9f), 16);
     //DrawTextSafe(Canvas, FString("OnyrixCheat IOS BGMI"),
-                 {(float)g_screenWidth / 150 + g_screenWidth / 1.3f, (float)g_screenHeight - 40.0f},
-                 FLinearColor(1,0,0,1), 20);
+                 //{(float)g_screenWidth / 150 + g_screenWidth / 1.3f, (float)g_screenHeight - 40.0f},
+                // FLinearColor(1,0,0,1), 20);
 }
 
 // ==========================================
