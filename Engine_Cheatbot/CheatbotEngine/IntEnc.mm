@@ -657,9 +657,9 @@ void DrawESP(void* Canvas) {
             std::string distanceText = " - " + std::to_string(static_cast<int>(Distance)) + "M";
             std::string displayText = vehicleName + distanceText;
 
-            DrawText(Canvas, FString(displayText.c_str()),
-                     {vehiclePos.X - 35.f, vehiclePos.Y},
-                     FLinearColor(0.78f, 0.78f, 0, 1), FLinearColor(0,0,0,1), 15, true);
+            DrawTextWithBorder(Canvas, displayText,
+                    {vehiclePos.X - 35.f, vehiclePos.Y},
+                    FLinearColor(0.78f, 0.78f, 0, 1), FLinearColor(0,0,0,1), 15);
         }
     }
 }
@@ -724,28 +724,43 @@ void hookCheatbot(void* ViewportClient, void* Canvas) {
         }
     }
 
-    // ===== ImGui Drawing =====
-    // Yahan apna ImGui NewFrame + Render logic dalna
-    // Example:
+    DrawMSG(Canvas);
+    DrawESP(Canvas);
+}
 
-    /*
-    ImGui_ImplMetal_NewFrame(...);   // ya jo backend use kar rahe ho
-    ImGui::NewFrame();
+uintptr_t GetGameViewport() {
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (!slide) return 0;
 
-    ImDrawList* draw = ImGui::GetBackgroundDrawList();
-    DrawESP(draw);          // tera ImGui wala DrawESP
+    uintptr_t GEngine = safe_read<uintptr_t>(slide + off::GEngine);
+    if (!IsValidPtr(GEngine)) return 0;
 
-    if (MenDeal) {
-        // Menu draw
-        ImGui::Begin("Menu", &MenDeal);
-        // checkboxes...
-        ImGui::End();
+    // GEngine struct ke andar GameViewport field ka offset chahiye
+    uintptr_t gameViewport = safe_read<uintptr_t>(GEngine + off::GAMEVIEWPORT);
+    return gameViewport;
+}
+
+void SetupPostRenderHook() {
+    static bool hooked = false;
+    if (hooked) return;
+
+    uintptr_t ViewPort = 0;
+    while (!ViewPort) {
+        ViewPort = GetGameViewport();  // niche banata hun
+        if (!ViewPort) { sleep(1); continue; }
     }
 
-    ImGui::Render();
-    ImGui_ImplMetal_RenderDrawData(...);
-    */
+    auto vTable = (void**)safe_read<uintptr_t>(ViewPort);  // VTable pehla pointer hota hai object mein
+    if (!vTable) return;
+
+    if (vTable[134] != (void*)hookCheatbot) {
+        oriPostRender = decltype(oriPostRender)(vTable[134]);
+        vTable[134] = (void*)hookCheatbot;
+        hooked = true;
+    }
 }
+
+
 
 @implementation JHCJDrawView
 
@@ -755,21 +770,16 @@ void hookCheatbot(void* ViewportClient, void* Canvas) {
         dispatch_get_main_queue(), ^{
 
             uintptr_t Base = GetShadowTrackerSlide();
+            if (!Base) return;
 
-            if (!Base)
-                return;
+            *(uintptr_t *)&K2_DrawLineUI = Base + 0x601E894;
+            *(uintptr_t *)&K2_DrawTextUI = Base + 0x601EB1C;
 
-            *(uintptr_t *)&K2_DrawLineUI =
-                Base + 0x10601E894;
-
-            *(uintptr_t *)&K2_DrawTextUI =
-                Base + 0x10601EB1C;
-
-             pthread_t thread;
-            //pthread_create(&thread, nullptr, MyThread, nullptr);
-            //pthread_detach(thread);
-
+            if (Cheatbotlp) {
+                botcheatxd();   // yeh already GameViewportClient hook karta hai (hookCheatbot via vTable[134])
+            }
         });
 }
 
 @end
+
