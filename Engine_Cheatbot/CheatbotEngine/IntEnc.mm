@@ -541,7 +541,7 @@ void DrawESP(void* Canvas) {
         }
 
         // Skeleton
-        if (IsBone) {
+       /* if (IsBone) {
             float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
             if (baseHeight < 1.0f) baseHeight = 1.0f;
 
@@ -602,7 +602,8 @@ void DrawESP(void* Canvas) {
                 DrawLine(Canvas, {NeckBonePrijected.X, NeckBonePrijected.Y}, {PelvisPoSC.X, PelvisPoSC.Y}, 2.0f, Color);
                 DrawLine(Canvas, {NeckBonePrijected.X, NeckBonePrijected.Y}, {HeadBoneProjected.X, HeadBoneProjected.Y}, 2.0f, Color);
             }
-        }
+        }*/
+        
 
         // Name + Distance
         if (isTextEsp) {
