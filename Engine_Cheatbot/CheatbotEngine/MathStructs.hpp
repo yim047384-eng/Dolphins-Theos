@@ -38,7 +38,7 @@ struct FQuat {
     float X = 0, Y = 0, Z = 0, W = 1;
 };
 
-/*
+
 struct FLinearColor {
     float R = 0, G = 0, B = 0, A = 1;
 
@@ -46,13 +46,6 @@ struct FLinearColor {
 
     FLinearColor(float r, float g, float b, float a)
         : R(r), G(g), B(b), A(a) {}
-};*/
-
-struct FLinearColor {
-    float R;
-    float G;
-    float B;
-    float A;
 };
 
 struct FMatrix {
