@@ -686,21 +686,7 @@ void DrawMSG(void* Canvas) {
 // ========== HOOKING =======================
 // ==========================================
 
-
-
-void (*oriCheatbot)(void* ViewportClient, void* Canvas) = nullptr;
-void hookCheatbot(void* ViewportClient, void* Canvas) {
-    // Original pehle chalao
-    if (oriCheatbot)
-        oriCheatbot(ViewportClient, Canvas);
-
-    // Screen size (optional, ImGui apna size use karega)
-    if (Canvas) {
-        g_screenWidth  = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEX);
-        g_screenHeight = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEY);
-    }
-
-    // ===== Local Player + Controller =====
+void GetLocalPlayer() {
     uintptr_t GWorld = GetFullWorld();
     if (!IsValidPtr(GWorld)) return;
 
@@ -713,12 +699,9 @@ void hookCheatbot(void* ViewportClient, void* Canvas) {
     localPlayerController = safe_read<uintptr_t>(ServerConnection + off::SERVERCONN_PLAYERCTRL);
     if (!IsValidPtr(localPlayerController)) return;
 
-    // Local Player dhundo
-    localPlayer = 0;
     auto Actors = GetActors();
     for (auto& Actor : Actors) {
         if (!Actor || !isObjectPlayer((uintptr_t)Actor)) continue;
-
         uintptr_t P = (uintptr_t)Actor;
         uint32_t pKey = safe_read<uint32_t>(P + off::CHAR_PLAYERKEY);
         uint32_t cKey = safe_read<uint32_t>(localPlayerController + off::CTRL_PLAYERKEY);
@@ -728,9 +711,23 @@ void hookCheatbot(void* ViewportClient, void* Canvas) {
             break;
         }
     }
+}
 
+void* (*oriCheatbot)(void *ViewportClient, void *Canvas);
+void* hookCheatbot(void *ViewportClient, void *Canvas) {
+    if (!Canvas) return nullptr;
+    g_screenWidth  = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEX);
+    g_screenHeight = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEY);
+
+    static bool loadFont = false;
+    if (!loadFont) { LoadFont(); loadFont = true; }
+    if (!Font) return nullptr;
+
+    
+    GetLocalPlayer();
     DrawMSG(Canvas);
     DrawESP(Canvas);
+    return oriCheatbot(ViewportClient, Canvas);
 }
 
 /*
