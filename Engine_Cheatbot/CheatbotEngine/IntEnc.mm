@@ -752,7 +752,7 @@ uintptr_t GetGameViewport() {
 }
 
 void SetupPostRenderHook() {
-    static bool hooked = false;
+   /* static bool hooked = false;
     if (hooked) return;
 
     uintptr_t ViewPort = 0;
@@ -769,7 +769,31 @@ void SetupPostRenderHook() {
         vTable[134] = (void*)hookCheatbot;
         hooked = true;
     }*/
-    DobbyHook ((void *)vTable[134], (void *)hookCheatbot, (void **)&oriCheatbot);
+   // DobbyHook ((void *)vTable[134], (void *)hookCheatbot, (void **)&oriCheatbot);
+    static bool hooked = false;
+    if (hooked) return;
+
+    uintptr_t ViewPort = 0;
+    while (!ViewPort) {
+        ViewPort = GetGameViewport();  // niche banata hun
+        if (!ViewPort) { sleep(1); continue; }
+    }
+
+    auto vTable = (void**)safe_read<uintptr_t>(ViewPort);  // VTable pehla pointer hota hai object mein
+    if (!vTable) return;
+
+    uintptr_t targetAddr = safe_read<uintptr_t>(reinterpret_cast<uintptr_t>(&vTable[134]));
+#if defined(__arm64__) || defined(__aarch64__)
+    targetAddr &= 0x0000007fffffffffULL;
+#endif
+    if (!targetAddr) return;
+
+    void *origFn = nullptr;
+    if (DobbyHook(reinterpret_cast<void*>(targetAddr), reinterpret_cast<void*>(hookCheatbot), &origFn) == RT_SUCCESS) {
+        oriCheatbot = reinterpret_cast<decltype(oriCheatbot)>(origFn);
+        hooked = true;
+    }
+
 }
 
 
