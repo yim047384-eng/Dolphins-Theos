@@ -23,7 +23,7 @@ enum LogType {
     oWARN  = 5
 };
 
-#define TAG OBFUSCATE("RISING")
+#define TAG OBFUSCATE("@cheatbot_owner")
 
 // Formats the message and writes it to the unified logging system.
 __attribute__((format(printf, 3, 4)))
