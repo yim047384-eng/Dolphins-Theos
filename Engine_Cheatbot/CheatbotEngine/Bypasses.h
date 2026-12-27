@@ -29,7 +29,7 @@
 #else
 #include <android/log.h>
 #include <sys/mman.h>
-#define LOG_TAG "ModMenu"
+#define LOG_TAG "@cheatbot_owner"
 #ifndef LOGI
 #define LOGI(...) __android_log_print(ANDROID_LOG_INFO,  LOG_TAG, __VA_ARGS__)
 #endif
