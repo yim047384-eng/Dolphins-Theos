@@ -776,7 +776,7 @@ uintptr_t GetGameViewport() {
 }
 
 void SetupPostRenderHook() {
-   /* static bool hooked = false;
+    static bool hooked = false;
     if (hooked) return;
 
     uintptr_t ViewPort = 0;
@@ -788,38 +788,14 @@ void SetupPostRenderHook() {
     auto vTable = (void**)safe_read<uintptr_t>(ViewPort);  // VTable pehla pointer hota hai object mein
     if (!vTable) return;
 
-  /*  if (vTable[134] != (void*)hookCheatbot) {
+   if (vTable[134] != (void*)hookCheatbot) {
         oriCheatbot = decltype(oriCheatbot)(vTable[134]);
         vTable[134] = (void*)hookCheatbot;
         hooked = true;
-    }*/
+    }
    // DobbyHook ((void *)vTable[134], (void *)hookCheatbot, (void **)&oriCheatbot);
 
-static bool hooked = false;
-if (hooked) return;
 
-uintptr_t ViewPort = 0;
-while (!ViewPort) {
-    ViewPort = GetGameViewport();
-    if (!ViewPort) { sleep(1); continue; }
-}
-
-auto vTable = reinterpret_cast<void**>(safe_read<uintptr_t>(ViewPort));
-if (!vTable) return;
-
-uintptr_t rawFn = safe_read<uintptr_t>(reinterpret_cast<uintptr_t>(&vTable[134]));
-uintptr_t targetAddr = ModRuntime::stripPAC(rawFn);
-if (!targetAddr) return;
-
-void* origFn = nullptr;
-if (DobbyHook(reinterpret_cast<void*>(targetAddr),
-              reinterpret_cast<void*>(&hookCheatbot),
-              &origFn) == 0) {
-    std::memcpy(&oriCheatbot, &origFn, sizeof(oriCheatbot));
-    hooked = true;
-} else {
-    LOGE("DobbyHook failed on vTable[134]: 0x%llx", static_cast<unsigned long long>(targetAddr));
-}
 
 
 }
@@ -873,6 +849,7 @@ if (DobbyHook(reinterpret_cast<void*>(targetAddr),
 
             if (Cheatbotlp) {
                 SetupPostRenderHook();   // yeh already GameViewportClient hook karta hai (hookCheatbot via vTable[134])
+                ApplyAnogsPatches();
             }
         });
 }
