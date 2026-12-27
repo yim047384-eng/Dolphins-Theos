@@ -782,17 +782,32 @@ void SetupPostRenderHook() {
     auto vTable = (void**)safe_read<uintptr_t>(ViewPort);  // VTable pehla pointer hota hai object mein
     if (!vTable) return;
 
-    uintptr_t targetAddr = safe_read<uintptr_t>(reinterpret_cast<uintptr_t>(&vTable[134]));
-#if defined(__arm64__) || defined(__aarch64__)
-    targetAddr &= 0x0000007fffffffffULL;
-#endif
-    if (!targetAddr) return;
+    static bool hooked = false;
+if (hooked) return;
 
-    void *origFn = nullptr;
-    if (DobbyHook(reinterpret_cast<void*>(targetAddr), reinterpret_cast<void*>(hookCheatbot), &origFn) == RT_SUCCESS) {
-        oriCheatbot = reinterpret_cast<decltype(oriCheatbot)>(origFn);
-        hooked = true;
-    }
+uintptr_t ViewPort = 0;
+while (!ViewPort) {
+    ViewPort = GetGameViewport();
+    if (!ViewPort) { sleep(1); continue; }
+}
+
+auto vTable = reinterpret_cast<void**>(safe_read<uintptr_t>(ViewPort));
+if (!vTable) return;
+
+uintptr_t rawFn = safe_read<uintptr_t>(reinterpret_cast<uintptr_t>(&vTable[134]));
+uintptr_t targetAddr = ModRuntime::stripPAC(rawFn);
+if (!targetAddr) return;
+
+void* origFn = nullptr;
+if (DobbyHook(reinterpret_cast<void*>(targetAddr),
+              reinterpret_cast<void*>(&hookCheatbot),
+              &origFn) == 0) {
+    oriCheatbot = reinterpret_cast<PostRender_t>(origFn);
+    hooked = true;
+} else {
+    LOGE("DobbyHook failed on vTable[134]: 0x%llx", static_cast<unsigned long long>(targetAddr));
+}
+
 
 }
 
