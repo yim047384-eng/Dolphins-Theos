@@ -764,11 +764,12 @@ void SetupPostRenderHook() {
     auto vTable = (void**)safe_read<uintptr_t>(ViewPort);  // VTable pehla pointer hota hai object mein
     if (!vTable) return;
 
-    if (vTable[134] != (void*)hookCheatbot) {
+  /*  if (vTable[134] != (void*)hookCheatbot) {
         oriCheatbot = decltype(oriCheatbot)(vTable[134]);
         vTable[134] = (void*)hookCheatbot;
         hooked = true;
-    }
+    }*/
+    DobbyHook ((void *)vTable[134], (void *)hookCheatbot, (void **)&oriCheatbot);
 }
 
 
