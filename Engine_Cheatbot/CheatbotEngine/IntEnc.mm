@@ -26,6 +26,9 @@
 #import <AVFoundation/AVFoundation.h>
 #include <fstream>
 //#include "Bypass.h"
+#include "obfuscate.h"
+#include "Logger.h"
+#include "Bypasses.h"
 #include <cstddef>
 #include <type_traits>
 #include "MathStructs.hpp"
