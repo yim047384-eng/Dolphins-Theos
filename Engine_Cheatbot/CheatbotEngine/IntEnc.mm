@@ -815,7 +815,7 @@ void* origFn = nullptr;
 if (DobbyHook(reinterpret_cast<void*>(targetAddr),
               reinterpret_cast<void*>(&hookCheatbot),
               &origFn) == 0) {
-    oriCheatbot = reinterpret_cast<PostRender_t>(origFn);
+    std::memcpy(&oriCheatbot, &origFn, sizeof(oriCheatbot));
     hooked = true;
 } else {
     LOGE("DobbyHook failed on vTable[134]: 0x%llx", static_cast<unsigned long long>(targetAddr));
