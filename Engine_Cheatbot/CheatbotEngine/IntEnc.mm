@@ -738,6 +738,30 @@ void* hookCheatbot(void *ViewportClient, void *Canvas) {
     return oriCheatbot(ViewportClient, Canvas);
 }
 
+static void ApplyAnogsPatches() {
+    PATCH_LIB("anogs.framework/anogs", "0x10DD14", "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x58DAC",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x607C",   "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x3D0F4",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x33BF0",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x34148",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x4A4BC",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0xFA784",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x3DE48",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x7E5D8",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x59138",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0xE7878",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0xA021C",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x9AD0",   "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0xE0E60",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0xFA9CC",  "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x12C888", "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x16A050", "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x172394", "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x193B50", "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x21968C", "C0 03 5F D6");
+}
+
 
 uintptr_t GetGameViewport() {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
@@ -770,19 +794,8 @@ void SetupPostRenderHook() {
         hooked = true;
     }*/
    // DobbyHook ((void *)vTable[134], (void *)hookCheatbot, (void **)&oriCheatbot);
-    static bool hooked = false;
-    if (hooked) return;
 
-    uintptr_t ViewPort = 0;
-    while (!ViewPort) {
-        ViewPort = GetGameViewport();  // niche banata hun
-        if (!ViewPort) { sleep(1); continue; }
-    }
-
-    auto vTable = (void**)safe_read<uintptr_t>(ViewPort);  // VTable pehla pointer hota hai object mein
-    if (!vTable) return;
-
-    static bool hooked = false;
+static bool hooked = false;
 if (hooked) return;
 
 uintptr_t ViewPort = 0;
