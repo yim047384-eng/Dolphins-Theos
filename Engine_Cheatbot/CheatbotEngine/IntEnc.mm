@@ -750,8 +750,8 @@ static void ApplyAnogsPatches() {
  // HOOK_DyLIB(“anogs.framework/anogs”, “0x361D0C”, my_check, my_orig);
       PATCH_DyLIB("anogs.framework/anogs", "0x10DD14", "C0035FD6");
     PATCH_DyLIB("anogs.framework/anogs", "0x58DAC",  "C0035FD6");
-  //  PATCH_DyLIB("anogs.framework/anogs", "0x607C",   "C0035FD6");
-    /*PATCH_LIB("anogs.framework/anogs", "0x3D0F4",  "C0 03 5F D6");
+    PATCH_DyLIB("anogs.framework/anogs", "0x607C",   "C0035FD6");
+    PATCH_LIB("anogs.framework/anogs", "0x3D0F4",  "C0 03 5F D6");
     PATCH_LIB("anogs.framework/anogs", "0x33BF0",  "C0 03 5F D6");
     PATCH_LIB("anogs.framework/anogs", "0x34148",  "C0 03 5F D6");
     PATCH_LIB("anogs.framework/anogs", "0x4A4BC",  "C0 03 5F D6");
