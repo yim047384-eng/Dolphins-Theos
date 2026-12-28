@@ -738,11 +738,11 @@ void* hookCheatbot(void *ViewportClient, void *Canvas) {
     return oriCheatbot(ViewportClient, Canvas);
 }
 
-/*static void ApplyAnogsPatches() {
-    PATCH_LIB("anogs.framework/anogs", "0x10DD14", "C0 03 5F D6");
-    PATCH_LIB("anogs.framework/anogs", "0x58DAC",  "C0 03 5F D6");
-    PATCH_LIB("anogs.framework/anogs", "0x607C",   "C0 03 5F D6");
-    PATCH_LIB("anogs.framework/anogs", "0x3D0F4",  "C0 03 5F D6");
+static void ApplyAnogsPatches() {
+    PATCH_DyLIB("anogs.framework/anogs", "0x10DD14", "C0 03 5F D6");
+    PATCH_DyLIB("anogs.framework/anogs", "0x58DAC",  "C0 03 5F D6");
+    PATCH_DyLIB("anogs.framework/anogs", "0x607C",   "C0 03 5F D6");
+    /*PATCH_LIB("anogs.framework/anogs", "0x3D0F4",  "C0 03 5F D6");
     PATCH_LIB("anogs.framework/anogs", "0x33BF0",  "C0 03 5F D6");
     PATCH_LIB("anogs.framework/anogs", "0x34148",  "C0 03 5F D6");
     PATCH_LIB("anogs.framework/anogs", "0x4A4BC",  "C0 03 5F D6");
@@ -759,9 +759,9 @@ void* hookCheatbot(void *ViewportClient, void *Canvas) {
     PATCH_LIB("anogs.framework/anogs", "0x16A050", "C0 03 5F D6");
     PATCH_LIB("anogs.framework/anogs", "0x172394", "C0 03 5F D6");
     PATCH_LIB("anogs.framework/anogs", "0x193B50", "C0 03 5F D6");
-    PATCH_LIB("anogs.framework/anogs", "0x21968C", "C0 03 5F D6");
+    PATCH_LIB("anogs.framework/anogs", "0x21968C", "C0 03 5F D6");*/
 }
-*/
+
 
 uintptr_t GetGameViewport() {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
@@ -849,7 +849,7 @@ void SetupPostRenderHook() {
 
             if (Cheatbotlp) {
                 SetupPostRenderHook();   // yeh already GameViewportClient hook karta hai (hookCheatbot via vTable[134])
-               // ApplyAnogsPatches();
+               ApplyAnogsPatches();
             }
         });
 }
