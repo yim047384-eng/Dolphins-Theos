@@ -1,5 +1,4 @@
 
-
 #include <vector>
 #include <string>
 #include <sstream>
@@ -96,81 +95,75 @@ private:
         return out;
     }
 
-
-#include <stdint.h>
-
-// 2) Replace safeRead inside MemoryPatch
-static bool safeRead(uintptr_t addr, void *dst, size_t len) {
+    static bool safeRead(uintptr_t addr, void *dst, size_t len) {
 #if defined(__APPLE__)
-    vm_size_t outSize = 0;
-    kern_return_t kr = vm_read_overwrite(
-        mach_task_self(),
-        (vm_address_t)addr,
-        (vm_size_t)len,
-        (vm_address_t)dst,
-        &outSize
-    );
-    return kr == KERN_SUCCESS && outSize == len;
+        vm_size_t outSize = 0;
+        kern_return_t kr = vm_read_overwrite(
+            mach_task_self(),
+            (vm_address_t)addr,
+            (vm_size_t)len,
+            (vm_address_t)dst,
+            &outSize
+        );
+        return kr == KERN_SUCCESS && outSize == len;
 #else
-    std::memcpy(dst, (const void *)addr, len);
-    return true;
+        std::memcpy(dst, (const void *)addr, len);
+        return true;
 #endif
-}
+    }
 
-// 3) Replace safeWriteNonJailbreak inside MemoryPatch
-static bool safeWriteNonJailbreak(uintptr_t addr, const void *src, size_t len) {
+    static bool safeWriteNonJailbreak(uintptr_t addr, const void *src, size_t len) {
 #if defined(__APPLE__)
-    vm_size_t pageSize = (vm_size_t)getpagesize();
-    vm_address_t pageStart = (vm_address_t)(addr & ~(pageSize - 1));
-    vm_size_t span = (vm_size_t)((((addr + len) + pageSize - 1) & ~(pageSize - 1)) - pageStart);
+        vm_size_t pageSize = (vm_size_t)getpagesize();
+        vm_address_t pageStart = (vm_address_t)(addr & ~(pageSize - 1));
+        vm_size_t span = (vm_size_t)((((addr + len) + pageSize - 1) & ~(pageSize - 1)) - pageStart);
 
-    kern_return_t kr = vm_protect(mach_task_self(), pageStart, span, false,
-                                  VM_PROT_READ | VM_PROT_WRITE);
-    if (kr == KERN_SUCCESS) {
-        std::memcpy((void *)addr, src, len);
+        kern_return_t kr = vm_protect(mach_task_self(), pageStart, span, false,
+                                      VM_PROT_READ | VM_PROT_WRITE);
+        if (kr == KERN_SUCCESS) {
+            std::memcpy((void *)addr, src, len);
+            sys_icache_invalidate((void *)addr, len);
+            return true;
+        }
+
+        vm_address_t target = pageStart;
+        vm_prot_t curProt = 0, maxProt = 0;
+        kr = vm_remap(
+            mach_task_self(),
+            &target,
+            span,
+            0,
+            VM_FLAGS_OVERWRITE,
+            mach_task_self(),
+            pageStart,
+            true,
+            &curProt,
+            &maxProt,
+            VM_INHERIT_NONE
+        );
+        if (kr != KERN_SUCCESS) {
+            LOGE("Non-jailbreak patch blocked at 0x%llx (kr=%d)", (unsigned long long)addr, kr);
+            return false;
+        }
+
+        kr = vm_protect(mach_task_self(), target, span, false,
+                        VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
+        if (kr != KERN_SUCCESS) return false;
+
+        uintptr_t dstOffset = addr - (uintptr_t)pageStart;
+        std::memcpy((void *)((uintptr_t)target + dstOffset), src, len);
+
+        vm_protect(mach_task_self(), target, span, false,
+                     VM_PROT_READ | VM_PROT_EXECUTE);
         sys_icache_invalidate((void *)addr, len);
         return true;
-    }
-
-    vm_address_t target = pageStart;
-    vm_prot_t curProt = 0, maxProt = 0;
-    kr = vm_remap(
-        mach_task_self(),
-        &target,
-        span,
-        0,
-        VM_FLAGS_OVERWRITE,
-        mach_task_self(),
-        pageStart,
-        true,
-        &curProt,
-        &maxProt,
-        VM_INHERIT_NONE
-    );
-    if (kr != KERN_SUCCESS) {
-        LOGE("Non-jailbreak patch blocked at 0x%llx (kr=%d)", (unsigned long long)addr, kr);
-        return false;
-    }
-
-    kr = vm_protect(mach_task_self(), target, span, false,
-                    VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
-    if (kr != KERN_SUCCESS) return false;
-
-    uintptr_t dstOffset = addr - (uintptr_t)pageStart;
-    std::memcpy((void *)((uintptr_t)target + dstOffset), src, len);
-
-    vm_protect(mach_task_self(), target, span, false,
-                 VM_PROT_READ | VM_PROT_EXECUTE);
-    sys_icache_invalidate((void *)addr, len);
-    return true;
 #else
-    std::memcpy((void *)addr, src, len);
-    return true;
+        std::memcpy((void *)addr, src, len);
+        return true;
 #endif
-}
+    }
+};
 
-
-    
 // ---- Self-contained KittyMemory Mach-O resolver ----
 namespace KittyMemory {
     static inline uintptr_t getAbsoluteAddress(const char *fileName, uintptr_t address) {
@@ -180,11 +173,9 @@ namespace KittyMemory {
             const char *imgName = _dyld_get_image_name(i);
             if (!imgName) continue;
             if (!fileName || !*fileName || std::strstr(imgName, fileName) != nullptr) {
-                intptr_t slide = _dyld_get_image_vmaddr_slide(i);
                 const mach_header *hdr = _dyld_get_image_header(i);
                 if (!hdr) return 0;
 
-                // If IDA/Ghidra offset includes 64-bit __TEXT base (0x100000000), normalize it
                 uintptr_t base = (uintptr_t)hdr;
                 uintptr_t rel = address;
                 if (rel >= 0x100000000ULL) {
