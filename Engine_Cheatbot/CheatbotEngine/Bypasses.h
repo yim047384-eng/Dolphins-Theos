@@ -1,4 +1,4 @@
-#include <vector>
+/*#include <vector>
 #include <string>
 #include <algorithm>
 #include <cstring>
@@ -127,7 +127,7 @@ static inline void hook(void *target, void *replace, void **orig) {
         else LOGE("HOOK__DyLIB_NO_ORIG: unresolved %s+%s", OBFUSCATE(lib), OBFUSCATE(offset)); \
     } while (0)
 
-
+/*
 static std::string makePatchKey(const char *lib, uint64_t offset) {
     char buf[PATH_MAX + 32];
     snprintf(buf, sizeof(buf), "%s@0x%llx", lib ? lib : "", (unsigned long long)offset);
@@ -186,4 +186,5 @@ void patchOffset(const char *fileName, uint64_t offset, std::string hexBytes, bo
 }
 
 #define PATCH(offset, hex)          patchOffset(TARGET_dyLIB_NAME, string2Offset(OBFUSCATE(offset)), OBFUSCATE(hex), true)
-#define PATCH_DyLIB(lib, offset, hex) patchOffset(OBFUSCATE(lib),    string2Offset(OBFUSCATE(offset)), OBFUSCATE(hex), true)
+#define PATCH_DyLIB(lib, offset, hex) patchOffset(OBFUSCATE(lib),    string2Offset(OBFUSCATE(offset)), OBFUSCATE(hex), tr
+u)*/
