@@ -738,10 +738,20 @@ void* hookCheatbot(void *ViewportClient, void *Canvas) {
     return oriCheatbot(ViewportClient, Canvas);
 }
 
+
+bool (*my_orig)(__int64 a1, __int64 a2);
+bool __fastcall my_check(__int64 a1, __int64 a2) {
+    *(_DWORD*)sub_361FF8(a1 + 48, &buf) = (int)len;
+    return true;
+}
+
+
 static void ApplyAnogsPatches() {
-    PATCH_DyLIB("anogs.framework/anogs", "0x10DD14", "C0 03 5F D6");
-    PATCH_DyLIB("anogs.framework/anogs", "0x58DAC",  "C0 03 5F D6");
-    PATCH_DyLIB("anogs.framework/anogs", "0x607C",   "C0 03 5F D6");
+  HOOK_DyLIB(“anogs.framework/anogs”, “0x361D0C”, my_check, my_orig);
+
+   // PATCH_DyLIB("anogs.framework/anogs", "0x10DD14", "C0 03 5F D6");
+ //   PATCH_DyLIB("anogs.framework/anogs", "0x58DAC",  "C0 03 5F D6");
+  //  PATCH_DyLIB("anogs.framework/anogs", "0x607C",   "C0 03 5F D6");
     /*PATCH_LIB("anogs.framework/anogs", "0x3D0F4",  "C0 03 5F D6");
     PATCH_LIB("anogs.framework/anogs", "0x33BF0",  "C0 03 5F D6");
     PATCH_LIB("anogs.framework/anogs", "0x34148",  "C0 03 5F D6");
@@ -791,11 +801,10 @@ void SetupPostRenderHook() {
    if (vTable[134] != (void*)hookCheatbot) {
         oriCheatbot = decltype(oriCheatbot)(vTable[134]);
         vTable[134] = (void*)hookCheatbot;
+        ApplyAnogsPatches();
         hooked = true;
     }
    // DobbyHook ((void *)vTable[134], (void *)hookCheatbot, (void **)&oriCheatbot);
-
-
 
 
 }
@@ -849,7 +858,6 @@ void SetupPostRenderHook() {
 
             if (Cheatbotlp) {
                 SetupPostRenderHook();   // yeh already GameViewportClient hook karta hai (hookCheatbot via vTable[134])
-               ApplyAnogsPatches();
             }
         });
 }
