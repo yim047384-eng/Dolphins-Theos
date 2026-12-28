@@ -16,7 +16,6 @@
 #include <mach-o/dyld.h>
 #include <mach-o/loader.h>
 #include <mach/mach.h>
-#include <mach/mach_vm.h>
 #include <mach/vm_map.h>
 #include <libkern/OSCacheControl.h>
 #include <sys/mman.h>
@@ -97,77 +96,81 @@ private:
         return out;
     }
 
-    static bool safeRead(uintptr_t addr, void *dst, size_t len) {
+
+#include <stdint.h>
+
+// 2) Replace safeRead inside MemoryPatch
+static bool safeRead(uintptr_t addr, void *dst, size_t len) {
 #if defined(__APPLE__)
-        mach_vm_size_t outSize = 0;
-        kern_return_t kr = mach_vm_read_overwrite(
-            mach_task_self(),
-            (mach_vm_address_t)addr,
-            (mach_vm_size_t)len,
-            (mach_vm_address_t)dst,
-            &outSize
-        );
-        return kr == KERN_SUCCESS && outSize == len;
+    vm_size_t outSize = 0;
+    kern_return_t kr = vm_read_overwrite(
+        mach_task_self(),
+        (vm_address_t)addr,
+        (vm_size_t)len,
+        (vm_address_t)dst,
+        &outSize
+    );
+    return kr == KERN_SUCCESS && outSize == len;
 #else
-        std::memcpy(dst, (const void *)addr, len);
-        return true;
+    std::memcpy(dst, (const void *)addr, len);
+    return true;
 #endif
-    }
+}
 
-    static bool safeWriteNonJailbreak(uintptr_t addr, const void *src, size_t len) {
+// 3) Replace safeWriteNonJailbreak inside MemoryPatch
+static bool safeWriteNonJailbreak(uintptr_t addr, const void *src, size_t len) {
 #if defined(__APPLE__)
-        // 1) Try direct write if already writable (e.g. __DATA / heap)
-        vm_address_t pageStart = (vm_address_t)(addr & ~((uintptr_t)getpagesize() - 1));
-        vm_size_t pageSize = (vm_size_t)getpagesize();
-        vm_size_t span = (vm_size_t)((((addr + len) + pageSize - 1) & ~(pageSize - 1)) - pageStart);
+    vm_size_t pageSize = (vm_size_t)getpagesize();
+    vm_address_t pageStart = (vm_address_t)(addr & ~(pageSize - 1));
+    vm_size_t span = (vm_size_t)((((addr + len) + pageSize - 1) & ~(pageSize - 1)) - pageStart);
 
-        kern_return_t kr = vm_protect(mach_task_self(), pageStart, span, false,
-                                      VM_PROT_READ | VM_PROT_WRITE);
-        if (kr == KERN_SUCCESS) {
-            std::memcpy((void *)addr, src, len);
-            sys_icache_invalidate((void *)addr, len);
-            return true;
-        }
-
-        // 2) Non-jailbreak __TEXT remap attempt (often blocked by PPL/codesign on modern iOS)
-        mach_vm_address_t target = (mach_vm_address_t)pageStart;
-        vm_prot_t curProt = 0, maxProt = 0;
-        kr = mach_vm_remap(
-            mach_task_self(),
-            &target,
-            (mach_vm_size_t)span,
-            0,
-            VM_FLAGS_OVERWRITE,
-            mach_task_self(),
-            (mach_vm_address_t)pageStart,
-            true,
-            &curProt,
-            &maxProt,
-            VM_INHERIT_NONE
-        );
-        if (kr != KERN_SUCCESS) {
-            LOGE("Non-jailbreak patch blocked at 0x%llx (kr=%d)", (unsigned long long)addr, kr);
-            return false;
-        }
-
-        kr = mach_vm_protect(mach_task_self(), target, (mach_vm_size_t)span, false,
-                             VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
-        if (kr != KERN_SUCCESS) return false;
-
-        uintptr_t dstOffset = addr - (uintptr_t)pageStart;
-        std::memcpy((void *)((uintptr_t)target + dstOffset), src, len);
-
-        mach_vm_protect(mach_task_self(), target, (mach_vm_size_t)span, false,
-                        VM_PROT_READ | VM_PROT_EXECUTE);
+    kern_return_t kr = vm_protect(mach_task_self(), pageStart, span, false,
+                                  VM_PROT_READ | VM_PROT_WRITE);
+    if (kr == KERN_SUCCESS) {
+        std::memcpy((void *)addr, src, len);
         sys_icache_invalidate((void *)addr, len);
         return true;
-#else
-        std::memcpy((void *)addr, src, len);
-        return true;
-#endif
     }
-};
 
+    vm_address_t target = pageStart;
+    vm_prot_t curProt = 0, maxProt = 0;
+    kr = vm_remap(
+        mach_task_self(),
+        &target,
+        span,
+        0,
+        VM_FLAGS_OVERWRITE,
+        mach_task_self(),
+        pageStart,
+        true,
+        &curProt,
+        &maxProt,
+        VM_INHERIT_NONE
+    );
+    if (kr != KERN_SUCCESS) {
+        LOGE("Non-jailbreak patch blocked at 0x%llx (kr=%d)", (unsigned long long)addr, kr);
+        return false;
+    }
+
+    kr = vm_protect(mach_task_self(), target, span, false,
+                    VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
+    if (kr != KERN_SUCCESS) return false;
+
+    uintptr_t dstOffset = addr - (uintptr_t)pageStart;
+    std::memcpy((void *)((uintptr_t)target + dstOffset), src, len);
+
+    vm_protect(mach_task_self(), target, span, false,
+                 VM_PROT_READ | VM_PROT_EXECUTE);
+    sys_icache_invalidate((void *)addr, len);
+    return true;
+#else
+    std::memcpy((void *)addr, src, len);
+    return true;
+#endif
+}
+
+
+    
 // ---- Self-contained KittyMemory Mach-O resolver ----
 namespace KittyMemory {
     static inline uintptr_t getAbsoluteAddress(const char *fileName, uintptr_t address) {
@@ -273,7 +276,11 @@ static void flushCode(void *, size_t)    {}
 #endif
 
 #if defined(__APPLE__)
+#pragma clang diagnostic push
+#pragma clang diagnostic ignored "-Wmodule-import-in-extern-c"
 #include <dobby.h>
+#pragma clang diagnostic pop
+
 static inline void hook(void *target, void *replace, void **orig) {
     if (!target) { LOGE("hook: null target"); return; }
     int r = DobbyHook(target, replace, orig);
