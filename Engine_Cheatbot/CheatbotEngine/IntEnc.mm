@@ -458,7 +458,7 @@ static FRotator ToRotator(FVector local, FVector target)
     return newViewAngle;
 }
 
-// ─── FOV check ───
+/*// ─── FOV check ───
 static bool isInsideFOVs(int x, int y)
 {
     if (Aimbot::Radius <= 0.0f)
@@ -469,6 +469,7 @@ static bool isInsideFOVs(int x, int y)
     int rad = (int)(Aimbot::Fov * 0.5f);
     return (x - circle_x) * (x - circle_x) + (y - circle_y) * (y - circle_y) <= rad * rad;
 }
+*/
 
 // ─── Target select (canvas — offset base) ───
 static uintptr_t GetTargetForAimBot()
@@ -673,6 +674,21 @@ void DrawESP(void* Canvas) {
                     DrawFilledRectangle(Canvas, barX, bot, thick, boxH * KnockHealth / MaxHP, FLinearColor(1,0,0,1));
             }
         }
+
+ if (isTextEsp) {
+    auto Target = GetTargetForAimBot();
+    if (Target) {
+        FVector bonePos = GetBonePos((uintptr_t)Target, 5);
+
+        FVector2D screenPos{};
+        if (WorldToScreen((uintptr_t)localPlayerController, bonePos, screenPos)) {
+            DrawLine(Canvas,
+                     {(float)g_screenWidth / 2, (float)g_screenHeight / 2},
+                     {screenPos.X, screenPos.Y},
+                     4.0f, FLinearColor(0,1,0,1));
+        }
+    }
+}
 
         // Skeleton
        /* if (IsBone) {
