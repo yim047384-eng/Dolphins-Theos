@@ -424,6 +424,136 @@ bool LineOfSightTo(uintptr_t object, uintptr_t Actor, FVector Pos, bool check) {
 }
 
 
+namespace Aimbot {
+    bool Enable = false;
+    bool VisCheck = true;
+    bool IgnoreKnock = true;
+    bool IgnoreBot = false;
+    bool AimPrediction = false;
+    float RecoilControl = 0.0f;
+    float RecoilSet = 1.0f;
+    float Range = 150.0f;
+    float Radius = 300.0f;
+    float FireSpeed = 0.0f;
+
+    // BulletTrack — FOV (canvas me BulletTrack::Fov yahan)
+    float Fov = 200.0f;
+    bool IgnoreBotBT = false;
+    bool IgnoreKnockBT = true;
+    bool VisCheckBT = false;
+    float Smooth = 5.0f;
+}
+
+// ─── ToRotator (tumhara exact) ───
+static FRotator ToRotator(FVector local, FVector target)
+{
+    FVector rotation = local - target;
+    float hyp = sqrtf(rotation.X * rotation.X + rotation.Y * rotation.Y);
+    FRotator newViewAngle = {0};
+    newViewAngle.Pitch = -atanf(rotation.Z / hyp) * (180.f / 3.14159265358979323846f);
+    newViewAngle.Yaw   =  atanf(rotation.Y / rotation.X) * (180.f / 3.14159265358979323846f);
+    newViewAngle.Roll  = 0.f;
+    if (rotation.X >= 0.f)
+        newViewAngle.Yaw += 180.0f;
+    return newViewAngle;
+}
+
+// ─── FOV check ───
+static bool isInsideFOVs(int x, int y)
+{
+    if (Aimbot::Radius <= 0.0f)
+        return true;
+
+    int circle_x = g_screenWidth / 2;
+    int circle_y = g_screenHeight / 2;
+    int rad = (int)(Aimbot::Fov * 0.5f);
+    return (x - circle_x) * (x - circle_x) + (y - circle_y) * (y - circle_y) <= rad * rad;
+}
+
+// ─── Target select (canvas — offset base) ───
+static uintptr_t GetTargetForAimBot()
+{
+    uintptr_t result = 0;
+    float max = std::numeric_limits<float>::infinity();
+
+    auto Actors = GetActors();
+    if (!localPlayer || !localPlayerController) return 0;
+
+    for (auto& Actor : Actors) {
+        if (!Actor) continue;
+        if (!isObjectPlayer(Actor)) continue;           // Actor->IsA(ASTExtraPlayerCharacter)
+        if (!IsValidPtr(Actor)) continue;               // isObjectInvalid
+
+        uintptr_t Player = Actor;
+
+        // distance — FVector::Distance (sqrtf manual)
+        auto hisRoot = safe_read<uintptr_t>(Player + off::PC_ROOTCOMPONENT);
+        auto myRoot  = safe_read<uintptr_t>(localPlayer + off::PC_ROOTCOMPONENT);
+        if (!IsValidPtr(hisRoot) || !IsValidPtr(myRoot)) continue;
+
+        FVector hisLoc = safe_read<FVector>(hisRoot + off::SCENE_WORLDLOCATION);
+        FVector myLoc  = safe_read<FVector>(myRoot  + off::SCENE_WORLDLOCATION);
+
+        float ddx = hisLoc.X - myLoc.X, ddy = hisLoc.Y - myLoc.Y, ddz = hisLoc.Z - myLoc.Z;
+        float dist = sqrtf(ddx*ddx + ddy*ddy + ddz*ddz) / 100.0f;
+        if (dist > 300.0f) continue;
+
+        uint32_t pKey  = safe_read<uint32_t>(Player + off::CHAR_PLAYERKEY);
+        uint32_t lKey  = safe_read<uint32_t>(localPlayerController + off::CTRL_PLAYERKEY);
+        uint32_t pTeam = safe_read<uint32_t>(Player + off::CHAR_TEAMID);
+        uint32_t lTeam = safe_read<uint32_t>(localPlayer + off::CHAR_TEAMID);
+        bool dead   = safe_read<bool>(Player + off::BDEAD);
+        bool isBot  = safe_read<bool>(Player + off::BENSURE);
+
+        if (pKey == lKey) continue;
+        if (pTeam == lTeam) continue;
+        if (dead) continue;
+        if (Aimbot::IgnoreBot && isBot) continue;
+
+        if (Aimbot::IgnoreKnock) {
+            float hp = safe_read<float>(Player + off::HEALTH);
+            if (hp == 0.0f) continue;
+        }
+
+        FVector Head = GetBonePos(Player, 6);
+        FVector Root = GetBonePos(Player, 0);
+
+        if (Aimbot::VisCheck) {
+            uintptr_t camMgr = safe_read<uintptr_t>(localPlayerController + off::PlayerCameraManager);
+            if (!IsValidPtr(camMgr)) continue;
+            if (!LineOfSightTo(localPlayerController, camMgr, Head, true)) continue;
+        }
+
+        FVector2D RootSc{}, HeadSc{};
+        if (WorldToScreen(localPlayerController, Root, RootSc) &&
+            WorldToScreen(localPlayerController, Head, HeadSc))
+        {
+            float height = fabsf(HeadSc.Y - RootSc.Y);
+            float width  = height * 0.20f;
+
+            FVector middlePoint = { HeadSc.X + (width / 2), HeadSc.Y + (height / 2), 0 };
+            if ((middlePoint.X >= 0 && middlePoint.X <= g_screenWidth) &&
+                (middlePoint.Y >= 0 && middlePoint.Y <= g_screenHeight))
+            {
+                FVector2D v2Middle = FVector2D((float)(g_screenWidth / 2), (float)(g_screenHeight / 2));
+                FVector2D v2Loc    = FVector2D(middlePoint.X, middlePoint.Y);
+
+                if (isInsideFOVs((int)middlePoint.X, (int)middlePoint.Y))
+                {
+                    float dx2 = v2Middle.X - v2Loc.X;
+                    float dy2 = v2Middle.Y - v2Loc.Y;
+                    float screenDist = sqrtf(dx2*dx2 + dy2*dy2);
+
+                    if (screenDist < max) {
+                        max = screenDist;
+                        result = Player;
+                    }
+                }
+            }
+        }
+    }
+    return result;
+}
 
 void DrawESP(void* Canvas) {
     if (!Canvas || !localPlayer || !localPlayerController) return;
@@ -794,18 +924,14 @@ void SetupPostRenderHook() {
         if (!ViewPort) { sleep(1); continue; }
     }
 
-    auto VTable = (void**)safe_read<uintptr_t>(ViewPort);  // VTable pehla pointer hota hai object mein
-    if (!VTable) return;
-     DobbyHook ((void *)VTable[134], (void *)hookCheatbot, (void **)&oriCheatbot);
-    hooked = true;
-   /*if (vTable[134] != (void*)hookCheatbot) {
+    auto vTable = (void**)safe_read<uintptr_t>(ViewPort);  // VTable pehla pointer hota hai object mein
+    if (!vTable) return;
+    if (vTable[134] != (void*)hookCheatbot) {
         oriCheatbot = decltype(oriCheatbot)(vTable[134]);
         vTable[134] = (void*)hookCheatbot;
        // ApplyAnogsPatches();
         hooked = true;
-    }*/
-   // DobbyHook ((void *)vTable[134], (void *)hookCheatbot, (void **)&oriCheatbot);
-
+    }
 
 }
 
