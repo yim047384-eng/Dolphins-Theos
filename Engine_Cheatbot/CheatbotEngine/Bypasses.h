@@ -488,32 +488,33 @@ void WriteLogToTxt(const char* format, ...) {
     fflush(fp);
     fclose(fp);
 }
-// Log vtable function address + slide-adjusted address to Documents/offsets_log.txt
-void LogFuncAddrByOffset(uintptr_t classAddr, uintptr_t vtableByteOffset, const char* funcName) {
-    uintptr_t vtableAddr = 0;
-    if (!SafeRead(classAddr, vtableAddr) || !IsValidPtrop(vtableAddr)) {
-        WriteLogToTxt("[err] %s: invalid class/vtable (0x%llx)", funcName, (unsigned long long)classAddr);
-        return;
-    }
 
-    uintptr_t rawFuncAddr = 0;
-    if (!SafeRead(vtableAddr + vtableByteOffset, rawFuncAddr) || rawFuncAddr == 0) {
-        WriteLogToTxt("[err] %s: null func at vtable+0x%llx", funcName, (unsigned long long)vtableByteOffset);
-        return;
-    }
+void LogFuncAddrByOffset(uintptr_t ClassAddr, int32_t index, const char *FuncName)
+{
+    if (!ClassAddr) return;
 
-    uintptr_t funcAddr = StripPacAddr(rawFuncAddr);
-    uintptr_t slide = GetImageSlideAndHeader("ShadowTrackerExtra");
-    if (slide == 0) {
-        WriteLogToTxt("[err] %s: image slide not found", funcName);
-        return;
-    }
+    uintptr_t ClassVTableAddr = 0;
+    if (!SafeRead(ClassAddr, ClassVTableAddr) || !IsValidPtrop(ClassVTableAddr)) return;
 
-    uintptr_t slideAdjusted = funcAddr - slide;
-    WriteLogToTxt("[func] Name: %s | VTableOff: 0x%llx | Func: 0x%llx | SlideAdj: 0x%llx",
-                  funcName,
-                  (unsigned long long)vtableByteOffset,
-                  (unsigned long long)funcAddr,
-                  (unsigned long long)slideAdjusted);
+    uintptr_t RawFuncAddr = 0;
+    if (!SafeRead(ClassVTableAddr + static_cast<uintptr_t>(index), RawFuncAddr) || !RawFuncAddr) return;
+
+    uintptr_t FuncAddr = StripPacAddr(RawFuncAddr);
+
+    uintptr_t slide = 0, header = 0;
+    GetImageSlideAndHeader("ShadowTrackerExtra", &slide, &header);
+    if (!header) return;
+
+    uintptr_t Offset = FuncAddr - header;
+    if (Offset != 0)
+    {
+        WriteLogToTxt("Func Name : %s | Index : 0x%x | Offset : 0x%llx",
+                      FuncName,
+                      index,
+                      (unsigned long long)Offset);
+    }
 }
+
+
+
 
