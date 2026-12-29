@@ -393,13 +393,13 @@ e)*/
 #include <mach-o/dyld.h>
 
 // Safe pointer helpers (replace with your own Mach VM/read checks if needed)
-static inline bool IsValidPtr(uintptr_t addr) {
+static inline bool IsValidPtrop(uintptr_t addr) {
     return addr >= 0x100000000ULL && addr <= 0x2000000000ULL;
 }
 
 template <typename T>
 static inline bool SafeRead(uintptr_t addr, T& out) {
-    if (!IsValidPtr(addr)) return false;
+    if (!IsValidPtrop(addr)) return false;
     memcpy(&out, reinterpret_cast<const void*>(addr), sizeof(T));
     return true;
 }
@@ -456,9 +456,9 @@ void WriteLogToTxt(const char* format, ...) {
 }
 
 // Log vtable function address + slide-adjusted address to Documents/offsets_log.txt
-void LogFuncAddrByOffset(uintptr_t classAddr, uintptr_t vtableByteOffset, const char* funcName) {
+/*void LogFuncAddrByOffset(uintptr_t classAddr, uintptr_t vtableByteOffset, const char* funcName) {
     uintptr_t vtableAddr = 0;
-    if (!SafeRead(classAddr, vtableAddr) || !IsValidPtr(vtableAddr)) {
+    if (!SafeRead(classAddr, vtableAddr) || !IsValidPtrop(vtableAddr)) {
         WriteLogToTxt("[err] %s: invalid class/vtable (0x%llx)", funcName, (unsigned long long)classAddr);
         return;
     }
@@ -482,5 +482,5 @@ void LogFuncAddrByOffset(uintptr_t classAddr, uintptr_t vtableByteOffset, const 
                   (unsigned long long)vtableByteOffset,
                   (unsigned long long)funcAddr,
                   (unsigned long long)slideAdjusted);
-}
+}*/
 
