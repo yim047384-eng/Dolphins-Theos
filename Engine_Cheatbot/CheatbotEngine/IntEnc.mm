@@ -916,7 +916,7 @@ static void ApplyAnogsPatches() {
     PATCH_DyLIB("anogs.framework/anogs", "0x21968C", "C0035FD6");
 }
 
-
+/*
 uintptr_t GetGameViewport() {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
     if (!slide) return 0;
@@ -948,6 +948,73 @@ void SetupPostRenderHook() {
         hooked = true;
     }
 
+}
+*/
+
+
+uintptr_t GetGameViewport() {
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (!slide) {
+        WriteLogToTxt("[err] GetGameViewport: slide is 0");
+        return 0;
+    }
+
+    uintptr_t GEngine = safe_read<uintptr_t>(slide + off::GEngine);
+    if (!IsValidPtr(GEngine)) {
+        WriteLogToTxt("[err] GetGameViewport: invalid GEngine (slide=0x%llx)", (unsigned long long)slide);
+        return 0;
+    }
+
+    uintptr_t gameViewport = safe_read<uintptr_t>(GEngine + off::GAMEVIEWPORT);
+    if (!IsValidPtr(gameViewport)) {
+        WriteLogToTxt("[err] GetGameViewport: invalid GameViewport (GEngine=0x%llx)", (unsigned long long)GEngine);
+        return 0;
+    }
+
+    return gameViewport;
+}
+
+void SetupPostRenderHook() {
+    static bool hooked = false;
+    if (hooked) return;
+
+    uintptr_t ViewPort = 0;
+    while (!ViewPort) {
+        ViewPort = GetGameViewport();
+        if (!ViewPort) {
+            sleep(1);
+            continue;
+        }
+    }
+
+    uintptr_t vtablePtr = safe_read<uintptr_t>(ViewPort);
+    if (!IsValidPtr(vtablePtr)) {
+        WriteLogToTxt("[err] SetupPostRenderHook: invalid vtable (ViewPort=0x%llx)", (unsigned long long)ViewPort);
+        return;
+    }
+
+    auto vTable = reinterpret_cast<void**>(vtablePtr);
+    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+
+    uintptr_t rawFunc = reinterpret_cast<uintptr_t>(vTable[134]);
+    uintptr_t strippedFunc = StripPac(rawFunc);
+    uintptr_t slideAdj = (slide && strippedFunc) ? (strippedFunc - slide) : 0;
+
+    // Swap se pehle original slot[134] (0x430) log karo
+    WriteLogToTxt("[func] Name: PostRender_134 | Slot: 134 | ByteOff: 0x430 | ViewPort: 0x%llx | VTable: 0x%llx | RawFunc: 0x%llx | Slide: 0x%llx | SlideAdj: 0x%llx",
+                  (unsigned long long)ViewPort,
+                  (unsigned long long)vtablePtr,
+                  (unsigned long long)rawFunc,
+                  (unsigned long long)slide,
+                  (unsigned long long)slideAdj);
+
+    if (vTable[134] != reinterpret_cast<void*>(hookCheatbot)) {
+        oriCheatbot = decltype(oriCheatbot)(vTable[134]);
+        vTable[134] = reinterpret_cast<void*>(hookCheatbot);
+        hooked = true;
+        WriteLogToTxt("[hook] PostRender vTable[134] swapped -> hookCheatbot=0x%llx",
+                      (unsigned long long)reinterpret_cast<uintptr_t>(hookCheatbot));
+    }
 }
 
 
