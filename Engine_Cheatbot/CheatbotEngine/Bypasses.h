@@ -1,5 +1,5 @@
 
-#include <vector>
+/*#include <vector>
 #include <string>
 #include <sstream>
 #include <algorithm>
@@ -383,4 +383,104 @@ inline void patchOffset(const char *fileName, uint64_t offset, std::string hexBy
 }
 
 #define PATCH(offset, hex)          patchOffset(TARGET_dyLIB_NAME, string2Offset(OBFUSCATE(offset)), OBFUSCATE(hex), true)
-#define PATCH_DyLIB(lib, offset, hex) patchOffset(OBFUSCATE(lib),    string2Offset(OBFUSCATE(offset)), OBFUSCATE(hex), true)
+#define PATCH_DyLIB(lib, offset, hex) patchOffset(OBFUSCATE(lib),    string2Offset(OBFUSCATE(offset)), OBFUSCATE(hex), tru
+e)*/
+#include <stdint.h>
+#include <stdarg.h>
+#include <stdio.h>
+#include <stdlib.h>
+#include <string.h>
+#include <mach-o/dyld.h>
+
+// Safe pointer helpers (replace with your own Mach VM/read checks if needed)
+static inline bool IsValidPtr(uintptr_t addr) {
+    return addr >= 0x100000000ULL && addr <= 0x2000000000ULL;
+}
+
+template <typename T>
+static inline bool SafeRead(uintptr_t addr, T& out) {
+    if (!IsValidPtr(addr)) return false;
+    memcpy(&out, reinterpret_cast<const void*>(addr), sizeof(T));
+    return true;
+}
+
+// Strip PAC bits on ARM64e when available
+static inline uintptr_t StripPac(uintptr_t addr) {
+#if defined(__arm64e__) && __has_include(<ptrauth.h>)
+    // Only strip if your toolchain supports ptrauth_strip
+    return addr & 0x0000000FFFFFFFFFULL;
+#else
+    return addr;
+#endif
+}
+
+// Find dyld image slide by image name suffix (e.g. "ShadowTrackerExtra")
+static uintptr_t GetImageSlide(const char* targetName) {
+    uint32_t count = _dyld_image_count();
+    for (uint32_t i = 0; i < count; i++) {
+        const char* name = _dyld_get_image_name(i);
+        if (name && strstr(name, targetName) != nullptr) {
+            return static_cast<uintptr_t>(_dyld_get_image_vmaddr_slide(i));
+        }
+    }
+    return 0;
+}
+
+// Sandbox-safe path: <HOME>/Documents/offsets_log.txt
+static const char* GetLogFilePath() {
+    static char path[512] = {0};
+    if (path[0] != '\0') return path;
+
+    const char* home = getenv("HOME");
+    if (!home || home[0] == '\0') {
+        snprintf(path, sizeof(path), "/tmp/offsets_log.txt");
+        return path;
+    }
+
+    snprintf(path, sizeof(path), "%s/Documents/offsets_log.txt", home);
+    return path;
+}
+
+void WriteLogToTxt(const char* format, ...) {
+    FILE* fp = fopen(GetLogFilePath(), "a");
+    if (!fp) return;
+
+    va_list args;
+    va_start(args, format);
+    vfprintf(fp, format, args);
+    fprintf(fp, "\n");
+    va_end(args);
+
+    fflush(fp);
+    fclose(fp);
+}
+
+// Log vtable function address + slide-adjusted address to Documents/offsets_log.txt
+void LogFuncAddrByOffset(uintptr_t classAddr, uintptr_t vtableByteOffset, const char* funcName) {
+    uintptr_t vtableAddr = 0;
+    if (!SafeRead(classAddr, vtableAddr) || !IsValidPtr(vtableAddr)) {
+        WriteLogToTxt("[err] %s: invalid class/vtable (0x%llx)", funcName, (unsigned long long)classAddr);
+        return;
+    }
+
+    uintptr_t rawFuncAddr = 0;
+    if (!SafeRead(vtableAddr + vtableByteOffset, rawFuncAddr) || rawFuncAddr == 0) {
+        WriteLogToTxt("[err] %s: null func at vtable+0x%llx", funcName, (unsigned long long)vtableByteOffset);
+        return;
+    }
+
+    uintptr_t funcAddr = StripPac(rawFuncAddr);
+    uintptr_t slide = GetImageSlide("ShadowTrackerExtra");
+    if (slide == 0) {
+        WriteLogToTxt("[err] %s: image slide not found", funcName);
+        return;
+    }
+
+    uintptr_t slideAdjusted = funcAddr - slide;
+    WriteLogToTxt("[func] Name: %s | VTableOff: 0x%llx | Func: 0x%llx | SlideAdj: 0x%llx",
+                  funcName,
+                  (unsigned long long)vtableByteOffset,
+                  (unsigned long long)funcAddr,
+                  (unsigned long long)slideAdjusted);
+}
+
