@@ -794,15 +794,16 @@ void SetupPostRenderHook() {
         if (!ViewPort) { sleep(1); continue; }
     }
 
-    auto vTable = (void**)safe_read<uintptr_t>(ViewPort);  // VTable pehla pointer hota hai object mein
-    if (!vTable) return;
-
-   if (vTable[134] != (void*)hookCheatbot) {
+    auto VTable = (void**)safe_read<uintptr_t>(ViewPort);  // VTable pehla pointer hota hai object mein
+    if (!VTable) return;
+     DobbyHook ((void *)VTable[134], (void *)hookCheatbot, (void **)&oriCheatbot);
+    hooked = true;
+   /*if (vTable[134] != (void*)hookCheatbot) {
         oriCheatbot = decltype(oriCheatbot)(vTable[134]);
         vTable[134] = (void*)hookCheatbot;
-        ApplyAnogsPatches();
+       // ApplyAnogsPatches();
         hooked = true;
-    }
+    }*
    // DobbyHook ((void *)vTable[134], (void *)hookCheatbot, (void **)&oriCheatbot);
 
 
