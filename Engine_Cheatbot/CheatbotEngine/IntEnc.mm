@@ -1,4 +1,3 @@
-
 #import "JHCJDrawView.h"
 #import <CoreText/CoreText.h>
 #import <UIKit/UIKit.h>
