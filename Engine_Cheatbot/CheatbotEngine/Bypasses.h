@@ -390,7 +390,62 @@ e)*/
 #include <stdio.h>
 #include <stdlib.h>
 #include <string.h>
+#include <unistd.h>
 #include <mach-o/dyld.h>
+
+#if defined(__has_include)
+#if __has_include(<ptrauth.h>)
+#include <ptrauth.h>
+#define HAS_PTRAUTH 1
+#endif
+#endif
+
+static uintptr_t StripPacAddr(uintptr_t addr) {
+    if (!addr) return 0;
+#if defined(__arm64e__) && defined(HAS_PTRAUTH)
+    return (uintptr_t)ptrauth_strip((void*)addr, ptrauth_key_asia);
+#elif defined(__arm64e__)
+    return addr & 0x0000000FFFFFFFFFULL;
+#else
+    return addr;
+#endif
+}
+
+static bool GetImageSlideAndHeader(const char* targetName, uintptr_t* outSlide, uintptr_t* outHeader) {
+    uint32_t count = _dyld_image_count();
+    for (uint32_t i = 0; i < count; i++) {
+        const char* name = _dyld_get_image_name(i);
+        if (name && strstr(name, targetName) != nullptr) {
+            if (outSlide)  *outSlide  = (uintptr_t)_dyld_get_image_vmaddr_slide(i);
+            if (outHeader) *outHeader = (uintptr_t)_dyld_get_image_header(i);
+            return true;
+        }
+    }
+    return false;
+}
+
+static void AppendVTableLog(const char* fmt, ...) {
+    const char* home = getenv("HOME");
+    char path[512];
+    if (home && home[0] != '\0') {
+        snprintf(path, sizeof(path), "%s/Documents/offsets_log.txt", home);
+    } else {
+        snprintf(path, sizeof(path), "/tmp/offsets_log.txt");
+    }
+
+    FILE* fp = fopen(path, "a");
+    if (!fp) return;
+
+    va_list args;
+    va_start(args, fmt);
+    vfprintf(fp, fmt, args);
+    fprintf(fp, "\n");
+    va_end(args);
+
+    fflush(fp);
+    fclose(fp);
+}
+
 
 // Safe pointer helpers (replace with your own Mach VM/read checks if needed)
 static inline bool IsValidPtrop(uintptr_t addr) {
@@ -404,59 +459,9 @@ static inline bool SafeRead(uintptr_t addr, T& out) {
     return true;
 }
 
-// Strip PAC bits on ARM64e when available
-static inline uintptr_t StripPac(uintptr_t addr) {
-#if defined(__arm64e__) && __has_include(<ptrauth.h>)
-    // Only strip if your toolchain supports ptrauth_strip
-    return addr & 0x0000000FFFFFFFFFULL;
-#else
-    return addr;
-#endif
-}
-
-// Find dyld image slide by image name suffix (e.g. "ShadowTrackerExtra")
-static uintptr_t GetImageSlide(const char* targetName) {
-    uint32_t count = _dyld_image_count();
-    for (uint32_t i = 0; i < count; i++) {
-        const char* name = _dyld_get_image_name(i);
-        if (name && strstr(name, targetName) != nullptr) {
-            return static_cast<uintptr_t>(_dyld_get_image_vmaddr_slide(i));
-        }
-    }
-    return 0;
-}
-
-// Sandbox-safe path: <HOME>/Documents/offsets_log.txt
-static const char* GetLogFilePath() {
-    static char path[512] = {0};
-    if (path[0] != '\0') return path;
-
-    const char* home = getenv("HOME");
-    if (!home || home[0] == '\0') {
-        snprintf(path, sizeof(path), "/tmp/offsets_log.txt");
-        return path;
-    }
-
-    snprintf(path, sizeof(path), "%s/Documents/offsets_log.txt", home);
-    return path;
-}
-
-void WriteLogToTxt(const char* format, ...) {
-    FILE* fp = fopen(GetLogFilePath(), "a");
-    if (!fp) return;
-
-    va_list args;
-    va_start(args, format);
-    vfprintf(fp, format, args);
-    fprintf(fp, "\n");
-    va_end(args);
-
-    fflush(fp);
-    fclose(fp);
-}
 
 // Log vtable function address + slide-adjusted address to Documents/offsets_log.txt
-/*void LogFuncAddrByOffset(uintptr_t classAddr, uintptr_t vtableByteOffset, const char* funcName) {
+void LogFuncAddrByOffset(uintptr_t classAddr, uintptr_t vtableByteOffset, const char* funcName) {
     uintptr_t vtableAddr = 0;
     if (!SafeRead(classAddr, vtableAddr) || !IsValidPtrop(vtableAddr)) {
         WriteLogToTxt("[err] %s: invalid class/vtable (0x%llx)", funcName, (unsigned long long)classAddr);
@@ -469,8 +474,8 @@ void WriteLogToTxt(const char* format, ...) {
         return;
     }
 
-    uintptr_t funcAddr = StripPac(rawFuncAddr);
-    uintptr_t slide = GetImageSlide("ShadowTrackerExtra");
+    uintptr_t funcAddr = StripPacAddr(rawFuncAddr);
+    uintptr_t slide = GetImageSlideAndHeader("ShadowTrackerExtra");
     if (slide == 0) {
         WriteLogToTxt("[err] %s: image slide not found", funcName);
         return;
@@ -482,5 +487,5 @@ void WriteLogToTxt(const char* format, ...) {
                   (unsigned long long)vtableByteOffset,
                   (unsigned long long)funcAddr,
                   (unsigned long long)slideAdjusted);
-}*/
+}
 
