@@ -37,6 +37,10 @@
 #define OBFUSCATE(x) (x)
 #endif
 
+#ifndef ALLOW_NONJB_BYTE_PATCH
+#define ALLOW_NONJB_BYTE_PATCH 1
+#endif
+
 // ---- Self-contained MemoryPatch (no external KittyMemory files needed) ----
 class MemoryPatch {
 public:
@@ -83,14 +87,17 @@ private:
 
     static std::vector<uint8_t> parseHex(const std::string &hex) {
         std::vector<uint8_t> out;
-        std::istringstream iss(hex);
-        std::string tok;
-        while (iss >> tok) {
-            if (tok.size() == 2 &&
-                std::isxdigit((unsigned char)tok[0]) &&
-                std::isxdigit((unsigned char)tok[1])) {
-                out.push_back((uint8_t)std::strtoul(tok.c_str(), nullptr, 16));
-            }
+        std::string clean;
+        clean.reserve(hex.size());
+
+        for (unsigned char c : hex) {
+            if (std::isxdigit(c)) clean.push_back((char)c);
+        }
+        if (clean.empty() || (clean.size() % 2) != 0) return out;
+
+        for (size_t i = 0; i < clean.size(); i += 2) {
+            char byteStr[3] = { clean[i], clean[i + 1], '\0' };
+            out.push_back((uint8_t)std::strtoul(byteStr, nullptr, 16));
         }
         return out;
     }
@@ -118,6 +125,7 @@ private:
         vm_address_t pageStart = (vm_address_t)(addr & ~(pageSize - 1));
         vm_size_t span = (vm_size_t)((((addr + len) + pageSize - 1) & ~(pageSize - 1)) - pageStart);
 
+        // 1) Direct writable region (e.g. __DATA / heap)
         kern_return_t kr = vm_protect(mach_task_self(), pageStart, span, false,
                                       VM_PROT_READ | VM_PROT_WRITE);
         if (kr == KERN_SUCCESS) {
@@ -126,14 +134,15 @@ private:
             return true;
         }
 
-        vm_address_t target = pageStart;
+        // 2) Remap attempt for iOS SDK (no VM_FLAGS_OVERWRITE; modern PPL may still reject)
+        vm_address_t target = 0;
         vm_prot_t curProt = 0, maxProt = 0;
         kr = vm_remap(
             mach_task_self(),
             &target,
             span,
             0,
-            VM_FLAGS_OVERWRITE,
+            VM_FLAGS_ANYWHERE,
             mach_task_self(),
             pageStart,
             true,
@@ -148,14 +157,25 @@ private:
 
         kr = vm_protect(mach_task_self(), target, span, false,
                         VM_PROT_READ | VM_PROT_WRITE | VM_PROT_COPY);
-        if (kr != KERN_SUCCESS) return false;
+        if (kr != KERN_SUCCESS) {
+            vm_deallocate(mach_task_self(), target, span);
+            return false;
+        }
 
         uintptr_t dstOffset = addr - (uintptr_t)pageStart;
         std::memcpy((void *)((uintptr_t)target + dstOffset), src, len);
 
         vm_protect(mach_task_self(), target, span, false,
                      VM_PROT_READ | VM_PROT_EXECUTE);
-        sys_icache_invalidate((void *)addr, len);
+        sys_icache_invalidate((void *)((uintptr_t)target + dstOffset), len);
+
+        // Verify original address bytes if writable/remapped; warn if unchanged
+        uint8_t check[8] = {0};
+        size_t checkLen = len < sizeof(check) ? len : sizeof(check);
+        if (safeRead(addr, check, checkLen) && std::memcmp(check, src, checkLen) != 0) {
+            LOGE("Patch at 0x%llx remapped to shadow 0x%llx (original __TEXT still untouched)",
+                 (unsigned long long)addr, (unsigned long long)(target + dstOffset));
+        }
         return true;
 #else
         std::memcpy((void *)addr, src, len);
@@ -192,11 +212,11 @@ namespace KittyMemory {
     }
 }
 
-std::vector<MemoryPatch> memoryPatches;
-std::vector<uint64_t>    offsetVector;
-static std::vector<std::string> patchKeys;
+inline std::vector<MemoryPatch> memoryPatches;
+inline std::vector<uint64_t>    offsetVector;
+inline std::vector<std::string> patchKeys;
 
-uintptr_t string2Offset(const char *c) {
+inline uintptr_t string2Offset(const char *c) {
     static_assert(sizeof(uintptr_t) == sizeof(unsigned long)
                   || sizeof(uintptr_t) == sizeof(unsigned long long),
                   "Please add string to handle conversion for this architecture.");
@@ -231,7 +251,7 @@ static const char *getTargetLibName() {
 }
 #define TARGET_dyLIB_NAME getTargetLibName()
 #else
-static const char *targetLibName = "";
+inline const char *targetLibName = "";
 #define TARGET_dyLIB_NAME targetLibName
 #endif
 
@@ -305,7 +325,13 @@ static std::string makePatchKey(const char *lib, uint64_t offset) {
     return std::string(buf);
 }
 
-void patchOffset(const char *fileName, uint64_t offset, std::string hexBytes, bool isOn) {
+inline void patchOffset(const char *fileName, uint64_t offset, std::string hexBytes, bool isOn) {
+#if defined(__APPLE__) && !ALLOW_NONJB_BYTE_PATCH
+    (void)fileName; (void)offset; (void)hexBytes; (void)isOn;
+    LOGE("Skipping byte patch in non-JB mode: 0x%llx", (unsigned long long)offset);
+    return;
+#endif
+
     const char *lib = fileName ? fileName : "";
     std::string key = makePatchKey(lib, offset);
 
