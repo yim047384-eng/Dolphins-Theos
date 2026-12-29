@@ -444,7 +444,7 @@ namespace Aimbot {
     float Smooth = 5.0f;
 }
 
-// ─── ToRotator (tumhara exact) ───
+/*// ─── ToRotator (tumhara exact) ───
 static FRotator ToRotator(FVector local, FVector target)
 {
     FVector rotation = local - target;
@@ -456,9 +456,9 @@ static FRotator ToRotator(FVector local, FVector target)
     if (rotation.X >= 0.f)
         newViewAngle.Yaw += 180.0f;
     return newViewAngle;
-}
+}*/
 
-/*// ─── FOV check ───
+// ─── FOV check ───
 static bool isInsideFOVs(int x, int y)
 {
     if (Aimbot::Radius <= 0.0f)
@@ -469,7 +469,7 @@ static bool isInsideFOVs(int x, int y)
     int rad = (int)(Aimbot::Fov * 0.5f);
     return (x - circle_x) * (x - circle_x) + (y - circle_y) * (y - circle_y) <= rad * rad;
 }
-*/
+
 
 // ─── Target select (canvas — offset base) ───
 static uintptr_t GetTargetForAimBot()
