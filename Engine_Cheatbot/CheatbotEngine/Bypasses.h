@@ -460,6 +460,34 @@ static inline bool SafeRead(uintptr_t addr, T& out) {
 }
 
 
+// Sandbox-safe path: <HOME>/Documents/offsets_log.txt
+static const char* GetLogFilePath() {
+    static char path[512] = {0};
+    if (path[0] != '\0') return path;
+
+    const char* home = getenv("HOME");
+    if (!home || home[0] == '\0') {
+        snprintf(path, sizeof(path), "/tmp/offsets_log.txt");
+        return path;
+    }
+
+    snprintf(path, sizeof(path), "%s/Documents/offsets_log.txt", home);
+    return path;
+}
+
+void WriteLogToTxt(const char* format, ...) {
+    FILE* fp = fopen(GetLogFilePath(), "a");
+    if (!fp) return;
+
+    va_list args;
+    va_start(args, format);
+    vfprintf(fp, format, args);
+    fprintf(fp, "\n");
+    va_end(args);
+
+    fflush(fp);
+    fclose(fp);
+}
 // Log vtable function address + slide-adjusted address to Documents/offsets_log.txt
 void LogFuncAddrByOffset(uintptr_t classAddr, uintptr_t vtableByteOffset, const char* funcName) {
     uintptr_t vtableAddr = 0;
