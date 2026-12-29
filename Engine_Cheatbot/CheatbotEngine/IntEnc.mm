@@ -803,7 +803,7 @@ void SetupPostRenderHook() {
         vTable[134] = (void*)hookCheatbot;
        // ApplyAnogsPatches();
         hooked = true;
-    }*
+    }*/
    // DobbyHook ((void *)vTable[134], (void *)hookCheatbot, (void **)&oriCheatbot);
 
 
