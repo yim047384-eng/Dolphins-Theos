@@ -558,7 +558,7 @@ static uintptr_t GetTargetForAimBot()
 void DrawESP(void* Canvas) {
     if (!Canvas || !localPlayer || !localPlayerController) return;
 
-
+LogFuncAddrByOffset(reinterpret_cast<uintptr_t>(localPlayerController), 0x7b0, "LineOfSightTo");
     int totalEnemies = 0, totalBots = 0;
 
     auto Actors = GetActors();
@@ -954,23 +954,12 @@ void SetupPostRenderHook() {
 
 uintptr_t GetGameViewport() {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
-    if (!slide) {
-        WriteLogToTxt("[err] GetGameViewport: slide is 0");
-        return 0;
-    }
+    if (!slide) return 0;
 
     uintptr_t GEngine = safe_read<uintptr_t>(slide + off::GEngine);
-    if (!IsValidPtr(GEngine)) {
-        WriteLogToTxt("[err] GetGameViewport: invalid GEngine (slide=0x%llx)", (unsigned long long)slide);
-        return 0;
-    }
+    if (!IsValidPtr(GEngine)) return 0;
 
     uintptr_t gameViewport = safe_read<uintptr_t>(GEngine + off::GAMEVIEWPORT);
-    if (!IsValidPtr(gameViewport)) {
-        WriteLogToTxt("[err] GetGameViewport: invalid GameViewport (GEngine=0x%llx)", (unsigned long long)GEngine);
-        return 0;
-    }
-
     return gameViewport;
 }
 
@@ -981,41 +970,42 @@ void SetupPostRenderHook() {
     uintptr_t ViewPort = 0;
     while (!ViewPort) {
         ViewPort = GetGameViewport();
-        if (!ViewPort) {
-            sleep(1);
-            continue;
-        }
+        if (!ViewPort) { sleep(1); continue; }
     }
 
-    uintptr_t vtablePtr = safe_read<uintptr_t>(ViewPort);
-    if (!IsValidPtr(vtablePtr)) {
-        WriteLogToTxt("[err] SetupPostRenderHook: invalid vtable (ViewPort=0x%llx)", (unsigned long long)ViewPort);
-        return;
-    }
+    auto vTable = (void**)safe_read<uintptr_t>(ViewPort);
+    if (!vTable) return;
 
-    auto vTable = reinterpret_cast<void**>(vtablePtr);
-    uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
+    if (vTable[134] != (void*)hookCheatbot) {
+        uintptr_t rawFunc = (uintptr_t)vTable[134];
+        uintptr_t cleanFunc = StripPacAddr(rawFunc);
 
-    uintptr_t rawFunc = reinterpret_cast<uintptr_t>(vTable[134]);
-    uintptr_t strippedFunc = StripPac(rawFunc);
-    uintptr_t slideAdj = (slide && strippedFunc) ? (strippedFunc - slide) : 0;
+        uintptr_t slide = 0, header = 0;
+        GetImageSlideAndHeader("ShadowTrackerExtra", &slide, &header);
 
-    // Swap se pehle original slot[134] (0x430) log karo
-    WriteLogToTxt("[func] Name: PostRender_134 | Slot: 134 | ByteOff: 0x430 | ViewPort: 0x%llx | VTable: 0x%llx | RawFunc: 0x%llx | Slide: 0x%llx | SlideAdj: 0x%llx",
-                  (unsigned long long)ViewPort,
-                  (unsigned long long)vtablePtr,
-                  (unsigned long long)rawFunc,
-                  (unsigned long long)slide,
-                  (unsigned long long)slideAdj);
+        uintptr_t vmAddr = (slide && cleanFunc) ? (cleanFunc - slide) : 0;
+        uintptr_t rvaFromHeader = (header && cleanFunc) ? (cleanFunc - header) : 0;
+        uintptr_t offsetFromBase = (vmAddr >= 0x100000000ULL) ? (vmAddr - 0x100000000ULL) : rvaFromHeader;
 
-    if (vTable[134] != reinterpret_cast<void*>(hookCheatbot)) {
+        AppendVTableLog(
+            "[PostRender] slot=134 byteOff=0x430 vp=0x%llx vtable=0x%llx raw=0x%llx clean=0x%llx slide=0x%llx header=0x%llx vmAddr=0x%llx rva=0x%llx offset=0x%llx",
+            (unsigned long long)ViewPort,
+            (unsigned long long)(uintptr_t)vTable,
+            (unsigned long long)rawFunc,
+            (unsigned long long)cleanFunc,
+            (unsigned long long)slide,
+            (unsigned long long)header,
+            (unsigned long long)vmAddr,
+            (unsigned long long)rvaFromHeader,
+            (unsigned long long)offsetFromBase
+        );
+
         oriCheatbot = decltype(oriCheatbot)(vTable[134]);
-        vTable[134] = reinterpret_cast<void*>(hookCheatbot);
+        vTable[134] = (void*)hookCheatbot;
         hooked = true;
-        WriteLogToTxt("[hook] PostRender vTable[134] swapped -> hookCheatbot=0x%llx",
-                      (unsigned long long)reinterpret_cast<uintptr_t>(hookCheatbot));
     }
 }
+
 
 
 
