@@ -2,42 +2,100 @@ name: Build Dobby iOS ARM64
 
 on:
   workflow_dispatch:
+  push:
+    branches:
+      - main
+      - master
+
+permissions:
+  contents: read
 
 jobs:
-  build:
-    runs-on: macos-latest
+  build-ios-arm64:
+    name: Build iOS ARM64 Static Library
+    runs-on: macos-14
+    timeout-minutes: 30
 
     steps:
       - name: Checkout Dobby
         uses: actions/checkout@v4
         with:
           repository: jmpews/Dobby
+          ref: master
           path: Dobby
+          fetch-depth: 1
 
-      - name: Build iOS ARM64
+      - name: Check Xcode environment
         run: |
+          set -e
+          xcodebuild -version
+          xcrun --sdk iphoneos --show-sdk-path
+          cmake --version
+          clang --version
+
+      - name: Configure Dobby
+        shell: bash
+        run: |
+          set -euo pipefail
+
           cd Dobby
+
+          SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path)"
 
           cmake -S . -B build-ios \
             -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_OSX_SYSROOT=iphoneos \
+            -DCMAKE_SYSTEM_VERSION=15.0 \
+            -DCMAKE_SYSTEM_PROCESSOR=arm64 \
+            -DCMAKE_OSX_SYSROOT="$SDK_PATH" \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DCMAKE_BUILD_TYPE=Release \
-            -DBUILD_SHARED_LIBS=OFF
+            -DBUILD_SHARED_LIBS=OFF \
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
+            -Wno-deprecated
 
-          cmake --build build-ios \
+      - name: Compile Dobby
+        shell: bash
+        run: |
+          set -euo pipefail
+          cmake --build Dobby/build-ios \
             --config Release \
             --parallel 2
 
-      - name: Package output
+      - name: Collect static libraries
+        shell: bash
         run: |
+          set -euo pipefail
+
           mkdir -p output
-          find Dobby/build-ios -name '*.a' \
+
+          find Dobby/build-ios \
+            -type f \
+            -name '*.a' \
             -exec cp {} output/ \;
 
-      - name: Upload artifact
+          if ! find output -maxdepth 1 -name '*.a' -print -quit | grep -q .; then
+            echo "ERROR: No static .a library was generated."
+            exit 1
+          fi
+
+          echo "Generated libraries:"
+          ls -lh output/
+
+      - name: Verify architecture
+        shell: bash
+        run: |
+          set -euo pipefail
+
+          for file in output/*.a; do
+            echo "Checking: $file"
+            xcrun lipo -info "$file"
+          done
+
+      - name: Upload iOS ARM64 artifact
         uses: actions/upload-artifact@v4
         with:
           name: Dobby-iOS-ARM64
-          path: output/
+          path: output/*.a
+          if-no-files-found: error
+          retention-days: 14
