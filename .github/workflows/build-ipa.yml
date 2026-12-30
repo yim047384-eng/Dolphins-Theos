@@ -47,9 +47,9 @@ jobs:
               <key>CFBundlePackageType</key>
               <string>APPL</string>
               <key>CFBundleShortVersionString</key>
-              <string>1.0.2</string>
+              <string>1.0.3</string>
               <key>CFBundleVersion</key>
-              <string>3</string>
+              <string>4</string>
               <key>LSRequiresIPhoneOS</key>
               <true/>
               <key>MinimumOSVersion</key>
@@ -66,9 +66,10 @@ jobs:
               <key>LSApplicationQueriesSchemes</key>
               <array>
                   <string>filza</string>
+                  <string>bgmi</string>
                   <string>pubgmobile</string>
                   <string>shadowtracker</string>
-                  <string>bgmi</string>
+                  <string>tencent1104466820</string>
                   <string>deltaforce</string>
               </array>
               <key>UILaunchScreen</key>
@@ -126,7 +127,7 @@ jobs:
           #import "RootViewController.h"
 
           @interface RootViewController () <UITableViewDataSource, UITableViewDelegate, UITextFieldDelegate>
-          @property (nonatomic, strong) NSArray<NSDictionary<NSString *, NSString *> *> *targets;
+          @property (nonatomic, strong) NSArray<NSDictionary *> *targets;
           @property (nonatomic, strong) NSMutableSet<NSString *> *selectedBundles;
           @property (nonatomic, strong) NSMutableSet<NSString *> *patchedBundles;
           @property (nonatomic, strong) NSString *activeBundleForPath;
@@ -149,15 +150,15 @@ jobs:
               self.view.backgroundColor = [UIColor colorWithRed:0.06 green:0.08 blue:0.12 alpha:1.0];
 
               self.targets = @[
-                  @{@"name": @"PUBG Mobile VN", @"bundle": @"vn.vng.pubgmobile", @"scheme": @"pubgmobile"},
-                  @{@"name": @"PUBG Mobile Global", @"bundle": @"com.tencent.ig", @"scheme": @"pubgmobile"},
-                  @{@"name": @"PUBG Mobile Flash", @"bundle": @"com.tencent.igfit", @"scheme": @"pubgmobile"},
-                  @{@"name": @"PUBG Mobile SE Asia", @"bundle": @"com.rekoo.pubgm", @"scheme": @"pubgmobile"},
-                  @{@"name": @"PUBG Mobile Korea", @"bundle": @"com.pubg.krmobile", @"scheme": @"pubgmobile"},
-                  @{@"name": @"PUBG Mobile India", @"bundle": @"com.pubg.imobile", @"scheme": @"bgmi"},
-                  @{@"name": @"BGMI AIR", @"bundle": @"com.krafton.bgmilite", @"scheme": @"bgmi"},
-                  @{@"name": @"Delta Force", @"bundle": @"com.proxima.dfm", @"scheme": @"deltaforce"},
-                  @{@"name": @"Delta Force CN", @"bundle": @"com.tencent.tmgp.dfm", @"scheme": @"deltaforce"}
+                  @{@"name": @"PUBG Mobile VN", @"bundle": @"vn.vng.pubgmobile", @"schemes": @[@"pubgmobile", @"shadowtracker"]},
+                  @{@"name": @"PUBG Mobile Global", @"bundle": @"com.tencent.ig", @"schemes": @[@"pubgmobile", @"tencent1104466820"]},
+                  @{@"name": @"PUBG Mobile Flash", @"bundle": @"com.tencent.igfit", @"schemes": @[@"pubgmobile"]},
+                  @{@"name": @"PUBG Mobile SE Asia", @"bundle": @"com.rekoo.pubgm", @"schemes": @[@"pubgmobile"]},
+                  @{@"name": @"PUBG Mobile Korea", @"bundle": @"com.pubg.krmobile", @"schemes": @[@"pubgmobile"]},
+                  @{@"name": @"PUBG Mobile India", @"bundle": @"com.pubg.imobile", @"schemes": @[@"bgmi", @"shadowtracker", @"pubgmobile"]},
+                  @{@"name": @"BGMI AIR", @"bundle": @"com.krafton.bgmilite", @"schemes": @[@"bgmi"]},
+                  @{@"name": @"Delta Force", @"bundle": @"com.proxima.dfm", @"schemes": @[@"deltaforce"]},
+                  @{@"name": @"Delta Force CN", @"bundle": @"com.tencent.tmgp.dfm", @"schemes": @[@"deltaforce"]}
               ];
 
               self.selectedBundles = [NSMutableSet setWithObject:@"com.pubg.imobile"];
@@ -174,18 +175,28 @@ jobs:
               CGFloat w = self.view.bounds.size.width;
               CGFloat h = self.view.bounds.size.height;
 
-              UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, 58, w - 120, 34)];
+              UILabel *title = [[UILabel alloc] initWithFrame:CGRectMake(20, 58, w - 185, 34)];
               title.text = @"PatchHelper";
               title.textColor = [UIColor whiteColor];
-              title.font = [UIFont boldSystemFontOfSize:28];
+              title.font = [UIFont boldSystemFontOfSize:26];
               [self.view addSubview:title];
 
+              UIButton *stageBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+              stageBtn.frame = CGRectMake(w - 168, 62, 82, 30);
+              stageBtn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
+              [stageBtn setTitle:@"Copy Stage" forState:UIControlStateNormal];
+              [stageBtn setTitleColor:[UIColor systemOrangeColor] forState:UIControlStateNormal];
+              stageBtn.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+              stageBtn.layer.cornerRadius = 8;
+              [stageBtn addTarget:self action:@selector(copyStagingTapped) forControlEvents:UIControlEventTouchUpInside];
+              [self.view addSubview:stageBtn];
+
               UIButton *filzaBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-              filzaBtn.frame = CGRectMake(w - 104, 62, 84, 30);
+              filzaBtn.frame = CGRectMake(w - 80, 62, 60, 30);
               filzaBtn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
               [filzaBtn setTitle:@"Filza" forState:UIControlStateNormal];
               [filzaBtn setTitleColor:[UIColor systemGreenColor] forState:UIControlStateNormal];
-              filzaBtn.titleLabel.font = [UIFont systemFontOfSize:13 weight:UIFontWeightSemibold];
+              filzaBtn.titleLabel.font = [UIFont systemFontOfSize:12 weight:UIFontWeightSemibold];
               filzaBtn.layer.cornerRadius = 8;
               [filzaBtn addTarget:self action:@selector(openFilzaTapped) forControlEvents:UIControlEventTouchUpInside];
               [self.view addSubview:filzaBtn];
@@ -264,6 +275,12 @@ jobs:
               return [NSString stringWithFormat:@"paks_path_%@", bundleId];
           }
 
+          - (NSString *)stagingDirForBundleId:(NSString *)bundleId {
+              NSArray<NSString *> *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
+              return [[docs.firstObject stringByAppendingPathComponent:@"PatchStaging"]
+                      stringByAppendingPathComponent:bundleId];
+          }
+
           - (void)loadPathForBundle:(NSString *)bundleId {
               NSString *saved = [[NSUserDefaults standardUserDefaults] stringForKey:[self pathKeyForBundle:bundleId]];
               self.pathField.text = saved ?: @"";
@@ -291,13 +308,11 @@ jobs:
               NSFileManager *fm = [NSFileManager defaultManager];
               NSString *bundledDir = [[[NSBundle mainBundle] resourcePath]
                                       stringByAppendingPathComponent:[NSString stringWithFormat:@"Paks/%@", bundleId]];
+              NSString *stageDir = [self stagingDirForBundleId:bundleId];
+              [fm createDirectoryAtPath:stageDir withIntermediateDirectories:YES attributes:nil error:nil];
+
               NSArray<NSString *> *items = [fm contentsOfDirectoryAtPath:bundledDir error:nil];
               if (!items) return 0;
-
-              NSArray<NSString *> *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-              NSString *stageDir = [[docs.firstObject stringByAppendingPathComponent:@"PatchStaging"]
-                                    stringByAppendingPathComponent:bundleId];
-              [fm createDirectoryAtPath:stageDir withIntermediateDirectories:YES attributes:nil error:nil];
 
               NSInteger copied = 0;
               for (NSString *name in items) {
@@ -308,6 +323,27 @@ jobs:
                   if ([fm copyItemAtPath:src toPath:dst error:nil]) copied++;
               }
               return copied;
+          }
+
+          - (NSArray<NSString *> *)schemesForBundleId:(NSString *)bundleId {
+              for (NSDictionary *item in self.targets) {
+                  if ([item[@"bundle"] isEqualToString:bundleId]) return item[@"schemes"];
+              }
+              return @[];
+          }
+
+          - (void)tryOpenSchemes:(NSArray<NSString *> *)schemes index:(NSUInteger)idx primaryBundle:(NSString *)bundleId copiedCount:(NSInteger)copied {
+              if (idx >= schemes.count) {
+                  self.statusLabel.text = [NSString stringWithFormat:@"Done (%ld .pak) • Open game or Filza manually", (long)copied];
+                  self.statusLabel.textColor = [UIColor systemGreenColor];
+                  return;
+              }
+              NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@://", schemes[idx]]];
+              [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+                  if (!success) {
+                      [self tryOpenSchemes:schemes index:idx + 1 primaryBundle:bundleId copiedCount:copied];
+                  }
+              }];
           }
 
           - (void)patchTapped {
@@ -329,7 +365,7 @@ jobs:
                   [UIPasteboard generalPasteboard].string = savedPath;
               }
 
-              __block NSInteger totalCopied = 0;
+              NSInteger totalCopied = 0;
               for (NSString *b in bundles) {
                   totalCopied += [self stageBundledPaksForBundleId:b];
                   [self.patchedBundles addObject:b];
@@ -337,18 +373,13 @@ jobs:
               [[NSUserDefaults standardUserDefaults] setObject:self.patchedBundles.allObjects forKey:@"patched_bundles"];
               [[NSUserDefaults standardUserDefaults] synchronize];
 
-              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.5 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                   self.hudLabel.text = [NSString stringWithFormat:@"Installing patch...\n(%ld .pak staged)", (long)totalCopied];
               });
 
-              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(1.1 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.95 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                   self.hudLabel.text = @"Opening game...";
                   [self.tableView reloadData];
-                  self.statusLabel.text = [NSString stringWithFormat:@"Staged %ld .pak -> %lu target(s)", (long)totalCopied, (unsigned long)bundles.count];
-                  self.statusLabel.textColor = [UIColor systemGreenColor];
-
-                  NSString *scheme = [self schemeForBundleId:primaryBundle];
-                  NSURL *gameURL = [NSURL URLWithString:[NSString stringWithFormat:@"%@://", scheme]];
 
                   dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.35 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                       [self.hudSpinner stopAnimating];
@@ -356,11 +387,8 @@ jobs:
                       self.isBusy = NO;
                       [self refreshButtons];
 
-                      if (scheme.length > 0 && [[UIApplication sharedApplication] canOpenURL:gameURL]) {
-                          [[UIApplication sharedApplication] openURL:gameURL options:@{} completionHandler:nil];
-                      } else {
-                          [self openFilzaForBundleId:primaryBundle];
-                      }
+                      NSArray<NSString *> *schemes = [self schemesForBundleId:primaryBundle];
+                      [self tryOpenSchemes:schemes index:0 primaryBundle:primaryBundle copiedCount:totalCopied];
                   });
               });
           }
@@ -371,13 +399,9 @@ jobs:
               [self savePathFieldForCurrentBundle];
 
               NSFileManager *fm = [NSFileManager defaultManager];
-              NSArray<NSString *> *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES);
-              NSString *stagingRoot = [docs.firstObject stringByAppendingPathComponent:@"PatchStaging"];
-
               for (NSString *b in self.selectedBundles) {
                   [self.patchedBundles removeObject:b];
-                  NSString *dir = [stagingRoot stringByAppendingPathComponent:b];
-                  [fm removeItemAtPath:dir error:nil];
+                  [fm removeItemAtPath:[self stagingDirForBundleId:b] error:nil];
               }
               [[NSUserDefaults standardUserDefaults] setObject:self.patchedBundles.allObjects forKey:@"patched_bundles"];
               [[NSUserDefaults standardUserDefaults] synchronize];
@@ -387,40 +411,34 @@ jobs:
               self.statusLabel.textColor = [UIColor systemOrangeColor];
           }
 
-          - (NSString *)schemeForBundleId:(NSString *)bundleId {
-              for (NSDictionary<NSString *, NSString *> *item in self.targets) {
-                  if ([item[@"bundle"] isEqualToString:bundleId]) return item[@"scheme"];
-              }
-              return @"";
+          - (void)copyStagingTapped {
+              NSString *stageDir = [self stagingDirForBundleId:self.activeBundleForPath];
+              [[NSFileManager defaultManager] createDirectoryAtPath:stageDir withIntermediateDirectories:YES attributes:nil error:nil];
+              [UIPasteboard generalPasteboard].string = stageDir;
+              self.statusLabel.text = @"Staging folder path copied to clipboard";
+              self.statusLabel.textColor = [UIColor systemOrangeColor];
           }
 
           - (void)openFilzaTapped {
               [self.view endEditing:YES];
               [self savePathFieldForCurrentBundle];
-              [self openFilzaForBundleId:self.activeBundleForPath];
-          }
 
-          - (void)openFilzaForBundleId:(NSString *)bundleId {
-              NSString *targetPath = [[NSUserDefaults standardUserDefaults] stringForKey:[self pathKeyForBundle:bundleId]];
+              NSString *targetPath = [[NSUserDefaults standardUserDefaults] stringForKey:[self pathKeyForBundle:self.activeBundleForPath]];
               if (targetPath.length == 0) {
                   targetPath = [self.pathField.text stringByTrimmingCharactersInSet:[NSCharacterSet whitespaceAndNewlineCharacterSet]];
               }
+              NSURL *url = [NSURL URLWithString:@"filza://"];
               if (targetPath.length > 0) {
                   [UIPasteboard generalPasteboard].string = targetPath;
                   NSString *encoded = [targetPath stringByAddingPercentEncodingWithAllowedCharacters:[NSCharacterSet URLPathAllowedCharacterSet]];
-                  NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"filza://view%@", encoded]];
-                  if ([[UIApplication sharedApplication] canOpenURL:url]) {
-                      [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:nil];
-                      return;
+                  url = [NSURL URLWithString:[NSString stringWithFormat:@"filza://view%@", encoded]];
+              }
+              [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
+                  if (!success) {
+                      self.statusLabel.text = @"Target path copied; open Filza from Home Screen";
+                      self.statusLabel.textColor = [UIColor systemOrangeColor];
                   }
-              }
-              NSURL *fallback = [NSURL URLWithString:@"filza://"];
-              if ([[UIApplication sharedApplication] canOpenURL:fallback]) {
-                  [[UIApplication sharedApplication] openURL:fallback options:@{} completionHandler:nil];
-              } else {
-                  self.statusLabel.text = @"Path copied; Filza URL scheme unavailable";
-                  self.statusLabel.textColor = [UIColor systemOrangeColor];
-              }
+              }];
           }
 
           - (BOOL)textFieldShouldReturn:(UITextField *)textField {
@@ -441,7 +459,7 @@ jobs:
                   cell.textLabel.textColor = [UIColor whiteColor];
                   cell.detailTextLabel.textColor = [UIColor lightGrayColor];
               }
-              NSDictionary<NSString *, NSString *> *item = self.targets[indexPath.row];
+              NSDictionary *item = self.targets[indexPath.row];
               NSString *bundle = item[@"bundle"];
               BOOL isSelected = [self.selectedBundles containsObject:bundle];
               BOOL isPatched = [self.patchedBundles containsObject:bundle];
