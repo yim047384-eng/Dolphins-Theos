@@ -47,13 +47,17 @@ jobs:
               <key>CFBundlePackageType</key>
               <string>APPL</string>
               <key>CFBundleShortVersionString</key>
-              <string>1.0.3</string>
+              <string>1.0.4</string>
               <key>CFBundleVersion</key>
-              <string>4</string>
+              <string>5</string>
               <key>LSRequiresIPhoneOS</key>
               <true/>
               <key>MinimumOSVersion</key>
               <string>15.0</string>
+              <key>LSSupportsOpeningDocumentsInPlace</key>
+              <true/>
+              <key>UIFileSharingEnabled</key>
+              <true/>
               <key>UIDeviceFamily</key>
               <array>
                   <integer>1</integer>
@@ -181,15 +185,15 @@ jobs:
               title.font = [UIFont boldSystemFontOfSize:26];
               [self.view addSubview:title];
 
-              UIButton *stageBtn = [UIButton buttonWithType:UIButtonTypeSystem];
-              stageBtn.frame = CGRectMake(w - 168, 62, 82, 30);
-              stageBtn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
-              [stageBtn setTitle:@"Copy Stage" forState:UIControlStateNormal];
-              [stageBtn setTitleColor:[UIColor systemOrangeColor] forState:UIControlStateNormal];
-              stageBtn.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
-              stageBtn.layer.cornerRadius = 8;
-              [stageBtn addTarget:self action:@selector(copyStagingTapped) forControlEvents:UIControlEventTouchUpInside];
-              [self.view addSubview:stageBtn];
+              UIButton *shareBtn = [UIButton buttonWithType:UIButtonTypeSystem];
+              shareBtn.frame = CGRectMake(w - 168, 62, 82, 30);
+              shareBtn.backgroundColor = [UIColor colorWithWhite:1.0 alpha:0.12];
+              [shareBtn setTitle:@"Export .pak" forState:UIControlStateNormal];
+              [shareBtn setTitleColor:[UIColor systemOrangeColor] forState:UIControlStateNormal];
+              shareBtn.titleLabel.font = [UIFont systemFontOfSize:11 weight:UIFontWeightSemibold];
+              shareBtn.layer.cornerRadius = 8;
+              [shareBtn addTarget:self action:@selector(exportStagedPaksTapped) forControlEvents:UIControlEventTouchUpInside];
+              [self.view addSubview:shareBtn];
 
               UIButton *filzaBtn = [UIButton buttonWithType:UIButtonTypeSystem];
               filzaBtn.frame = CGRectMake(w - 80, 62, 60, 30);
@@ -334,10 +338,20 @@ jobs:
 
           - (void)tryOpenSchemes:(NSArray<NSString *> *)schemes index:(NSUInteger)idx primaryBundle:(NSString *)bundleId copiedCount:(NSInteger)copied {
               if (idx >= schemes.count) {
-                  self.statusLabel.text = [NSString stringWithFormat:@"Done (%ld .pak) • Open game or Filza manually", (long)copied];
-                  self.statusLabel.textColor = [UIColor systemGreenColor];
+                  self.statusLabel.text = [NSString stringWithFormat:@"Staged %ld .pak • Auto-open blocked by iOS", (long)copied];
+                  self.statusLabel.textColor = [UIColor systemOrangeColor];
+
+                  UIAlertController *alert = [UIAlertController alertControllerWithTitle:@"Auto-Open Blocked"
+                                                                                  message:@"iOS 18 sandboxing prevented auto-launching the game. Export staged .pak files or open Filza manually."
+                                                                           preferredStyle:UIAlertControllerStyleAlert];
+                  [alert addAction:[UIAlertAction actionWithTitle:@"Export .pak" style:UIAlertActionStyleDefault handler:^(UIAlertAction * _Nonnull action) {
+                      [self exportStagedPaksTapped];
+                  }]];
+                  [alert addAction:[UIAlertAction actionWithTitle:@"OK" style:UIAlertActionStyleCancel handler:nil]];
+                  [self presentViewController:alert animated:YES completion:nil];
                   return;
               }
+
               NSURL *url = [NSURL URLWithString:[NSString stringWithFormat:@"%@://", schemes[idx]]];
               [[UIApplication sharedApplication] openURL:url options:@{} completionHandler:^(BOOL success) {
                   if (!success) {
@@ -355,7 +369,7 @@ jobs:
               [self refreshButtons];
               self.hudOverlay.hidden = NO;
               [self.hudSpinner startAnimating];
-              self.hudLabel.text = @"Downloading patch...";
+              self.hudLabel.text = @"Staging patch...";
 
               NSArray<NSString *> *bundles = self.selectedBundles.allObjects;
               NSString *primaryBundle = [bundles containsObject:@"com.pubg.imobile"] ? @"com.pubg.imobile" : bundles.firstObject;
@@ -373,11 +387,7 @@ jobs:
               [[NSUserDefaults standardUserDefaults] setObject:self.patchedBundles.allObjects forKey:@"patched_bundles"];
               [[NSUserDefaults standardUserDefaults] synchronize];
 
-              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.45 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
-                  self.hudLabel.text = [NSString stringWithFormat:@"Installing patch...\n(%ld .pak staged)", (long)totalCopied];
-              });
-
-              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.95 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
+              dispatch_after(dispatch_time(DISPATCH_TIME_NOW, (int64_t)(0.7 * NSEC_PER_SEC)), dispatch_get_main_queue(), ^{
                   self.hudLabel.text = @"Opening game...";
                   [self.tableView reloadData];
 
@@ -411,12 +421,27 @@ jobs:
               self.statusLabel.textColor = [UIColor systemOrangeColor];
           }
 
-          - (void)copyStagingTapped {
+          - (void)exportStagedPaksTapped {
               NSString *stageDir = [self stagingDirForBundleId:self.activeBundleForPath];
-              [[NSFileManager defaultManager] createDirectoryAtPath:stageDir withIntermediateDirectories:YES attributes:nil error:nil];
-              [UIPasteboard generalPasteboard].string = stageDir;
-              self.statusLabel.text = @"Staging folder path copied to clipboard";
-              self.statusLabel.textColor = [UIColor systemOrangeColor];
+              NSFileManager *fm = [NSFileManager defaultManager];
+              NSArray<NSString *> *files = [fm contentsOfDirectoryAtPath:stageDir error:nil];
+              NSMutableArray<NSURL *> *urls = [NSMutableArray array];
+
+              for (NSString *name in files) {
+                  if ([name.pathExtension.lowercaseString isEqualToString:@"pak"]) {
+                      [urls addObject:[NSURL fileURLWithPath:[stageDir stringByAppendingPathComponent:name]]];
+                  }
+              }
+
+              if (urls.count == 0) {
+                  [UIPasteboard generalPasteboard].string = stageDir;
+                  self.statusLabel.text = @"No staged .pak; path copied to clipboard";
+                  self.statusLabel.textColor = [UIColor systemOrangeColor];
+                  return;
+              }
+
+              UIActivityViewController *vc = [[UIActivityViewController alloc] initWithActivityItems:urls applicationActivities:nil];
+              [self presentViewController:vc animated:YES completion:nil];
           }
 
           - (void)openFilzaTapped {
