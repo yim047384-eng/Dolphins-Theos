@@ -698,15 +698,14 @@ LogFuncAddrByOffset(reinterpret_cast<uintptr_t>(localPlayerController), 0x7b0, "
     }
 }
 
-        // Skeleton
-        if (IsBone) {
+      if (IsBone) {
             float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
             if (baseHeight < 1.0f) baseHeight = 1.0f;
 
             FVector HeadPosop = HeadBone;  HeadPosop.Z -= 5.0f;
-            FVector HeadBoneProjected;
+            FVector2D HeadBoneProjected;
             FVector HeadPosop2 = HeadBone; HeadPosop2.Z += 7.0f;
-            FVector HeadBoneProjected2;
+            FVector2D HeadBoneProjected2;
 
             FVector neck_01     = GetBonePos((uintptr_t)Player, 5);
             FVector upper_r     = GetBonePos((uintptr_t)Player, 33);
@@ -760,7 +759,7 @@ LogFuncAddrByOffset(reinterpret_cast<uintptr_t>(localPlayerController), 0x7b0, "
                 DrawLine(Canvas, {NeckBonePrijected.X, NeckBonePrijected.Y}, {PelvisPoSC.X, PelvisPoSC.Y}, 2.0f, Color);
                 DrawLine(Canvas, {NeckBonePrijected.X, NeckBonePrijected.Y}, {HeadBoneProjected.X, HeadBoneProjected.Y}, 2.0f, Color);
             }
-        }*/
+        }
         
 
         // Name + Distance
