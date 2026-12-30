@@ -1,3 +1,4 @@
+
 name: Build Dobby iOS ARM64
 
 on:
@@ -11,9 +12,9 @@ permissions:
   contents: read
 
 jobs:
-  build-ios-arm64:
-    name: Build iOS ARM64 Static Library
-    runs-on: macos-latest
+  build:
+    name: Dobby iOS ARM64
+    runs-on: macos-14
     timeout-minutes: 30
 
     steps:
@@ -25,37 +26,30 @@ jobs:
           path: Dobby
           fetch-depth: 1
 
-      - name: Check Xcode environment
+      - name: Check build environment
         run: |
           set -e
           xcodebuild -version
-          xcrun --sdk iphoneos --show-sdk-path
           cmake --version
-          clang --version
+          xcrun --sdk iphoneos --show-sdk-path
 
-      - name: Configure Dobby
-        shell: bash
+      - name: Configure iOS ARM64
         run: |
           set -euo pipefail
 
-          cd Dobby
-
           SDK_PATH="$(xcrun --sdk iphoneos --show-sdk-path)"
 
-          cmake -S . -B build-ios \
+          cmake -S Dobby -B Dobby/build-ios \
             -DCMAKE_SYSTEM_NAME=iOS \
-            -DCMAKE_SYSTEM_VERSION=15.0 \
             -DCMAKE_SYSTEM_PROCESSOR=arm64 \
             -DCMAKE_OSX_SYSROOT="$SDK_PATH" \
             -DCMAKE_OSX_ARCHITECTURES=arm64 \
             -DCMAKE_OSX_DEPLOYMENT_TARGET=15.0 \
             -DCMAKE_BUILD_TYPE=Release \
             -DBUILD_SHARED_LIBS=OFF \
-            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY \
-            -Wno-deprecated
+            -DCMAKE_TRY_COMPILE_TARGET_TYPE=STATIC_LIBRARY
 
       - name: Compile Dobby
-        shell: bash
         run: |
           set -euo pipefail
           cmake --build Dobby/build-ios \
@@ -63,39 +57,76 @@ jobs:
             --parallel 2
 
       - name: Collect static libraries
-        shell: bash
         run: |
           set -euo pipefail
 
-          mkdir -p output
+          mkdir -p output/lib
 
           find Dobby/build-ios \
             -type f \
             -name '*.a' \
-            -exec cp {} output/ \;
+            -exec cp {} output/lib/ \;
 
-          if ! find output -maxdepth 1 -name '*.a' -print -quit | grep -q .; then
-            echo "ERROR: No static .a library was generated."
+          COUNT=$(find output/lib -maxdepth 1 -type f -name '*.a' | wc -l | tr -d ' ')
+
+          if [ "$COUNT" -eq 0 ]; then
+            echo "ERROR: No static libraries found."
             exit 1
           fi
 
-          echo "Generated libraries:"
-          ls -lh output/
+          echo "Generated $COUNT static libraries:"
+          ls -lh output/lib
 
-      - name: Verify architecture
-        shell: bash
+      - name: Verify ARM64 architecture
         run: |
           set -euo pipefail
 
-          for file in output/*.a; do
+          for file in output/lib/*.a; do
             echo "Checking: $file"
-            xcrun lipo -info "$file"
+
+            ARCHS="$(xcrun lipo -archs "$file")"
+            echo "Architectures: $ARCHS"
+
+            if ! echo "$ARCHS" | grep -qw arm64; then
+              echo "ERROR: ARM64 missing in $file"
+              exit 1
+            fi
           done
 
-      - name: Upload iOS ARM64 artifact
+      - name: Generate build information
+        run: |
+          set -euo pipefail
+
+          {
+            echo "Project: Dobby"
+            echo "Target: iOS"
+            echo "Architecture: ARM64"
+            echo "Deployment target: iOS 15.0"
+            echo "Build type: Release"
+            echo "SDK: $(xcrun --sdk iphoneos --show-sdk-version)"
+            echo ""
+            echo "Static libraries:"
+            ls -lh output/lib/*.a
+          } > output/BUILD_INFO.txt
+
+      - name: Package output
+        run: |
+          set -euo pipefail
+          cd output
+          zip -r ../Dobby-iOS-ARM64.zip .
+
+      - name: Upload static libraries
         uses: actions/upload-artifact@v4
         with:
-          name: Dobby-iOS-ARM64
-          path: output/*.a
+          name: Dobby-iOS-ARM64-Libraries
+          path: output/
+          if-no-files-found: error
+          retention-days: 14
+
+      - name: Upload ZIP package
+        uses: actions/upload-artifact@v4
+        with:
+          name: Dobby-iOS-ARM64-ZIP
+          path: Dobby-iOS-ARM64.zip
           if-no-files-found: error
           retention-days: 14
