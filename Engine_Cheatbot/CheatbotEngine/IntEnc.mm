@@ -587,11 +587,17 @@ LogFuncAddrByOffset(reinterpret_cast<uintptr_t>(localPlayerController), 0x7b0, "
             IsVisible = LineOfSightTo((uintptr_t)localPlayerController, CameraManager, HeadBone, true);
         }
 
-        FLinearColor Color;
+      /*  FLinearColor Color;
         if (isBot && IsVisible)          Color = FLinearColor(0,1,0,1);
         else if (!isBot && IsVisible)    Color = FLinearColor(0,1,0,1);
         else if (!isBot && !IsVisible)   Color = FLinearColor(1,0,0,1);
-        else                             Color = FLinearColor(1,1,1,1);
+        else               Color = FLinearColor(1,1,1,1);*/
+
+        FLinearColor Color;
+        if (IsVisible)
+        Color = isBot ? FLinearColor(0, 1, 0, 1) : FLinearColor(0, 1, 1, 1); // Visible: Bot = Green, Player = Cyan
+          else
+        Color = isBot ? FLinearColor(1, 1, 0, 1) : FLinearColor(1, 0, 0, 1); // Hidden:  Bot = Yellow, Player = Red
 
         auto hisRoot = safe_read<uintptr_t>((uintptr_t)Player + off::PC_ROOTCOMPONENT);
         if (!IsValidPtr(hisRoot)) continue;
@@ -677,20 +683,23 @@ LogFuncAddrByOffset(reinterpret_cast<uintptr_t>(localPlayerController), 0x7b0, "
  if (isTextEsp) {
     auto Target = GetTargetForAimBot();
     if (Target) {
-        FVector bonePos = GetBonePos((uintptr_t)Target, 5);
+        FVector headPos = GetBonePos((uintptr_t)Target, 6);
+        FVector rootPos = GetBonePos((uintptr_t)Target, 0);
 
-        FVector2D screenPos{};
-        if (WorldToScreen((uintptr_t)localPlayerController, bonePos, screenPos)) {
+        FVector2D targetSC{}, footLPos{};
+        if (WorldToScreen((uintptr_t)localPlayerController, headPos, targetSC) &&
+            WorldToScreen((uintptr_t)localPlayerController, rootPos, footLPos))
+        {
             DrawLine(Canvas,
-                     {(float)g_screenWidth / 2, (float)g_screenHeight / 2},
-                     {screenPos.X, screenPos.Y},
-                     4.0f, FLinearColor(0,1,0,1));
+                     {(float)g_screenWidth / 2, 716.0f},
+                     {footLPos.X - 2, footLPos.Y},
+                     1.9f, FLinearColor(1,0,0,1));
         }
     }
 }
 
         // Skeleton
-       /* if (IsBone) {
+        if (IsBone) {
             float baseHeight = fabsf(RootPosition.Y - HeadPosition.Y);
             if (baseHeight < 1.0f) baseHeight = 1.0f;
 
