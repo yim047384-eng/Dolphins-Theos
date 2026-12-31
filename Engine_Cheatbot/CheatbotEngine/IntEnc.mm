@@ -1009,12 +1009,13 @@ static void ApplyAnogsPatches() {
         0xE0E60,  0xFA9CC,  0x12C888, 0x16A050, 0x172394, 0x193B50, 0x21968C
     };
 
-    static const uint8_t retBytes[4] = {0xC0, 0x03, 0x5F, 0xD6};
+    uint8_t retBytes[4] = {0xC0, 0x03, 0x5F, 0xD6};
 
     for (uint64_t off : offsets) {
         [TitanoxHook patchMemoryAtAddress:(void *)(base + off) withPatch:retBytes size:sizeof(retBytes)];
     }
 }
+
 
 uintptr_t GetGameViewport() {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
