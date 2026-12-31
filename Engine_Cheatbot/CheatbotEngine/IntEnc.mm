@@ -973,7 +973,7 @@ uintptr_t GetGameViewport() {
 }
 
 
-
+/*
 void SetupPostRenderHook() {
     static bool hooked = false;
     if (hooked) return;
@@ -991,7 +991,27 @@ void SetupPostRenderHook() {
     (new VMTHook<void*(void*, void*)>(&hookCheatbot, 134))->Swap(reinterpret_cast<void*>(ViewPort));
     hooked = true;
 }
+*/
+void SetupPostRenderHook() {
+    static bool hooked = false;
+    if (hooked) return;
 
+    uintptr_t ViewPort = 0;
+    while (!ViewPort) {
+        ViewPort = GetGameViewport();
+        if (!ViewPort) { sleep(1); continue; }
+    }
+
+    auto vTable = (void**)safe_read<uintptr_t>(ViewPort);
+    if (!vTable) return;
+
+    oriCheatbot = reinterpret_cast<void* (*)(void*, void*)>(safe_read<uintptr_t>((uintptr_t)&vTable[134]));
+    void *hook = [TitanoxHook vmthookCreateWithNewFunction:(void *)&hookCheatbot index:134];
+    if (hook) {
+        [TitanoxHook vmthookSwap:hook instance:reinterpret_cast<void *>(ViewPort)];
+    }
+    hooked = true;
+}
 
 
 
