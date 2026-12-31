@@ -960,7 +960,7 @@ void SetupPostRenderHook() {
 }
 */
 
-static void ApplyAnogsPatches() {
+/*static void ApplyAnogsPatches() {
     TitanoxHook *anogsPatcher = [[TitanoxHook alloc] initWithMachOName:@"anogs"];
     if (!anogsPatcher) return;
 
@@ -996,6 +996,23 @@ static void ApplyAnogsPatches() {
     for (const auto &entry : patches) {
         NSString *hexStr = [NSString stringWithUTF8String:entry.hex];
         [anogsPatcher activatePatchAtVaddr:entry.vaddr patchBytes:hexStr];
+    }
+}
+*/
+static void ApplyAnogsPatches() {
+    uint64_t base = [TitanoxHook getBaseAddressOfLibrary:"anogs"];
+    if (!base) return;
+
+    static const uint64_t offsets[] = {
+        0x10DD14, 0x58DAC,  0x607C,   0x3D0F4,  0x33BF0,  0x34148,  0x4A4BC,
+        0xFA784,  0x3DE48,  0x7E5D8,  0x59138,  0xE7878,  0xA021C,  0x9AD0,
+        0xE0E60,  0xFA9CC,  0x12C888, 0x16A050, 0x172394, 0x193B50, 0x21968C
+    };
+
+    static const uint8_t retBytes[4] = {0xC0, 0x03, 0x5F, 0xD6};
+
+    for (uint64_t off : offsets) {
+        [TitanoxHook patchMemoryAtAddress:(void *)(base + off) withPatch:retBytes size:sizeof(retBytes)];
     }
 }
 
