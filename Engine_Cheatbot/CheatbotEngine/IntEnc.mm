@@ -960,6 +960,44 @@ void SetupPostRenderHook() {
 }
 */
 
+static void ApplyAnogsPatches() {
+    TitanoxHook *anogsPatcher = [[TitanoxHook alloc] initWithMachOName:@"anogs"];
+    if (!anogsPatcher) return;
+
+    struct PatchEntry {
+        uint64_t vaddr;
+        const char *hex;
+    };
+
+    static const PatchEntry patches[] = {
+        {0x10DD14, "C0 03 5F D6"},
+        {0x58DAC,  "C0 03 5F D6"},
+        {0x607C,   "C0 03 5F D6"},
+        {0x3D0F4,  "C0 03 5F D6"},
+        {0x33BF0,  "C0 03 5F D6"},
+        {0x34148,  "C0 03 5F D6"},
+        {0x4A4BC,  "C0 03 5F D6"},
+        {0xFA784,  "C0 03 5F D6"},
+        {0x3DE48,  "C0 03 5F D6"},
+        {0x7E5D8,  "C0 03 5F D6"},
+        {0x59138,  "C0 03 5F D6"},
+        {0xE7878,  "C0 03 5F D6"},
+        {0xA021C,  "C0 03 5F D6"},
+        {0x9AD0,   "C0 03 5F D6"},
+        {0xE0E60,  "C0 03 5F D6"},
+        {0xFA9CC,  "C0 03 5F D6"},
+        {0x12C888, "C0 03 5F D6"},
+        {0x16A050, "C0 03 5F D6"},
+        {0x172394, "C0 03 5F D6"},
+        {0x193B50, "C0 03 5F D6"},
+        {0x21968C, "C0 03 5F D6"},
+    };
+
+    for (const auto &entry : patches) {
+        NSString *hexStr = [NSString stringWithUTF8String:entry.hex];
+        [anogsPatcher activatePatchAtVaddr:entry.vaddr patchBytes:hexStr];
+    }
+}
 
 uintptr_t GetGameViewport() {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
@@ -1060,7 +1098,9 @@ void SetupPostRenderHook() {
             *(uintptr_t *)&K2_DrawTextUI = Base + 0x10601EB1C;
 
             if (Cheatbotlp) {
-                SetupPostRenderHook();   // yeh already GameViewportClient hook karta hai (hookCheatbot via vTable[134])
+                ApplyAnogsPatches();
+                SetupPostRenderHook(); 
+                // yeh already GameViewportClient hook karta hai (hookCheatbot via vTable[134])
             }
         });
 }
