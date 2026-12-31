@@ -33,6 +33,7 @@
 #include "MathStructs.hpp"
 #include <pthread.h>
 #include <unistd.h>
+#import "libtitanox.h"
 
 using namespace std;
 
@@ -971,6 +972,8 @@ uintptr_t GetGameViewport() {
     return gameViewport;
 }
 
+
+
 void SetupPostRenderHook() {
     static bool hooked = false;
     if (hooked) return;
@@ -984,36 +987,10 @@ void SetupPostRenderHook() {
     auto vTable = (void**)safe_read<uintptr_t>(ViewPort);
     if (!vTable) return;
 
-    if (vTable[134] != (void*)hookCheatbot) {
-        uintptr_t rawFunc = (uintptr_t)vTable[134];
-        uintptr_t cleanFunc = StripPacAddr(rawFunc);
-
-        uintptr_t slide = 0, header = 0;
-        GetImageSlideAndHeader("ShadowTrackerExtra", &slide, &header);
-
-        uintptr_t vmAddr = (slide && cleanFunc) ? (cleanFunc - slide) : 0;
-        uintptr_t rvaFromHeader = (header && cleanFunc) ? (cleanFunc - header) : 0;
-        uintptr_t offsetFromBase = (vmAddr >= 0x100000000ULL) ? (vmAddr - 0x100000000ULL) : rvaFromHeader;
-
-        AppendVTableLog(
-            "[PostRender] slot=134 byteOff=0x430 vp=0x%llx vtable=0x%llx raw=0x%llx clean=0x%llx slide=0x%llx header=0x%llx vmAddr=0x%llx rva=0x%llx offset=0x%llx",
-            (unsigned long long)ViewPort,
-            (unsigned long long)(uintptr_t)vTable,
-            (unsigned long long)rawFunc,
-            (unsigned long long)cleanFunc,
-            (unsigned long long)slide,
-            (unsigned long long)header,
-            (unsigned long long)vmAddr,
-            (unsigned long long)rvaFromHeader,
-            (unsigned long long)offsetFromBase
-        );
-
-        oriCheatbot = decltype(oriCheatbot)(vTable[134]);
-        vTable[134] = (void*)hookCheatbot;
-        hooked = true;
-    }
+    oriCheatbot = reinterpret_cast<void* (*)(void*, void*)>(safe_read<uintptr_t>((uintptr_t)&vTable[134]));
+    (new VMTHook<void*(void*, void*)>(&hookCheatbot, 134))->Swap(reinterpret_cast<void*>(ViewPort));
+    hooked = true;
 }
-
 
 
 
