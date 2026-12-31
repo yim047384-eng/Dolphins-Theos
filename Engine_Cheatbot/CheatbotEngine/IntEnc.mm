@@ -1071,16 +1071,17 @@ static uintptr_t FindAnogsBase() {
 }
 
 static BOOL ReadU32Safe(uintptr_t addr, uint32_t *outVal) {
-    mach_vm_size_t outSize = 0;
-    kern_return_t kr = mach_vm_read_overwrite(
+    vm_size_t outSize = 0;
+    kern_return_t kr = vm_read_overwrite(
         mach_task_self(),
-        (mach_vm_address_t)addr,
+        (vm_address_t)addr,
         sizeof(uint32_t),
-        (mach_vm_address_t)outVal,
+        (vm_address_t)outVal,
         &outSize
     );
     return (kr == KERN_SUCCESS && outSize == sizeof(uint32_t));
 }
+
 
 static void ApplyAnogsPatches() {
     [[NSFileManager defaultManager] removeItemAtPath:GetAnogsLogPath() error:nil];
