@@ -1083,69 +1083,59 @@ static BOOL ReadU32Safe(uintptr_t addr, uint32_t *outVal) {
 }
 
 
-static void ApplyAnogsPatches() {
-    [[NSFileManager defaultManager] removeItemAtPath:GetAnogsLogPath() error:nil];
 
-    uintptr_t base = FindAnogsBase();
+static uintptr_t GetAnogsHeaderBase() {
+    uint32_t count = _dyld_image_count();
+    for (uint32_t i = 0; i < count; i++) {
+        const char *name = _dyld_get_image_name(i);
+        if (name && strstr(name, "anogs")) {
+            return (uintptr_t)_dyld_get_image_header(i);
+        }
+    }
+    return 0;
+}
+
+static void ApplyAnogsPatches() {
+    uintptr_t base = 0;
+    for (int i = 0; i < 15 && !base; i++) {
+        base = GetAnogsHeaderBase();
+        if (!base) sleep(1);
+    }
+
     AppendAnogsLog([NSString stringWithFormat:@"anogs_base=0x%llx", (uint64_t)base]);
     if (!base) {
-        AppendAnogsLog(@"STATUS=FAIL (anogs not loaded)");
+        AppendAnogsLog(@"STATUS=FAIL (header not in dyld)");
         return;
     }
 
-    TitanoxHook *anogsPatcher = [[TitanoxHook alloc] initWithMachOName:@"anogs"];
-    AppendAnogsLog([NSString stringWithFormat:@"patcher=%@", anogsPatcher ? @"OK" : @"NIL"]);
-    if (!anogsPatcher) return;
-
-    struct PatchEntry {
-        uint64_t vaddr;
-        const char *hex;
+    static const uint64_t offsets[] = {
+        0x10DD14/*, 0x58DAC,  0x607C,   0x3D0F4,  0x33BF0,  0x34148,  0x4A4BC,
+        0xFA784,  0x3DE48,  0x7E5D8,  0x59138,  0xE7878,  0xA021C,  0x9AD0,
+        0xE0E60,  0xFA9CC,  0x12C888, 0x16A050, 0x172394, 0x193B50, 0x21968C*/
     };
 
-    static const PatchEntry patches[] = {
-        {0x10DD14, "C0 03 5F D6"},
-        {0x58DAC,  "C0 03 5F D6"},
-        {0x607C,   "C0 03 5F D6"},
-        {0x3D0F4,  "C0 03 5F D6"},
-        {0x33BF0,  "C0 03 5F D6"},
-        {0x34148,  "C0 03 5F D6"},
-        {0x4A4BC,  "C0 03 5F D6"},
-        {0xFA784,  "C0 03 5F D6"},
-        {0x3DE48,  "C0 03 5F D6"},
-        {0x7E5D8,  "C0 03 5F D6"},
-        {0x59138,  "C0 03 5F D6"},
-        {0xE7878,  "C0 03 5F D6"},
-        {0xA021C,  "C0 03 5F D6"},
-        {0x9AD0,   "C0 03 5F D6"},
-        {0xE0E60,  "C0 03 5F D6"},
-        {0xFA9CC,  "C0 03 5F D6"},
-        {0x12C888, "C0 03 5F D6"},
-        {0x16A050, "C0 03 5F D6"},
-        {0x172394, "C0 03 5F D6"},
-        {0x193B50, "C0 03 5F D6"},
-        {0x21968C, "C0 03 5F D6"},
-    };
+    uint8_t retBytes[4] = {0xC0, 0x03, 0x5F, 0xD6};
 
-    for (const auto &entry : patches) {
+    for (uint64_t off : offsets) {
         uint32_t beforeVal = 0;
-        BOOL beforeOk = ReadU32Safe(base + entry.vaddr, &beforeVal);
+        BOOL beforeOk = ReadU32Safe(base + off, &beforeVal);
 
-        NSString *hexStr = [NSString stringWithUTF8String:entry.hex];
-        [anogsPatcher activatePatchAtVaddr:entry.vaddr patchBytes:hexStr];
+        [TitanoxHook patchMemoryAtAddress:(void *)(base + off) withPatch:retBytes size:sizeof(retBytes)];
 
         uint32_t afterVal = 0;
-        BOOL afterOk = ReadU32Safe(base + entry.vaddr, &afterVal);
-        BOOL patched = (afterOk && afterVal == 0xD65F03C0); // little-endian bytes C0 03 5F D6
+        BOOL afterOk = ReadU32Safe(base + off, &afterVal);
+        BOOL hit = (afterOk && afterVal == 0xD65F03C0);
 
         AppendAnogsLog([NSString stringWithFormat:
             @"off=0x%llx before=%@ after=%@ hit=%@",
-            entry.vaddr,
+            off,
             beforeOk ? [NSString stringWithFormat:@"0x%08X", beforeVal] : @"ERR",
             afterOk  ? [NSString stringWithFormat:@"0x%08X", afterVal]  : @"ERR",
-            patched  ? @"YES" : @"NO"
+            hit ? @"YES" : @"NO"
         ]);
     }
 }
+
 
 uintptr_t GetGameViewport() {
     uintptr_t slide = image_slide_by_name("ShadowTrackerExtra");
