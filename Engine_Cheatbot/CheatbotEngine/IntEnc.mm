@@ -34,6 +34,8 @@
 #include <pthread.h>
 #include <unistd.h>
 #import "libtitanox.h"
+#import <stdint.h>
+
 
 using namespace std;
 
@@ -893,6 +895,32 @@ void* hookCheatbot(void *ViewportClient, void *Canvas) {
 }
 
 
+
+static uintptr_t get_anogs_base(void) {
+    uint32_t count = _dyld_image_count();
+    for (uint32_t i = 0; i < count; i++) {
+        const char *name = _dyld_get_image_name(i);
+        if (name && strstr(name, "anogs")) {
+            return (uintptr_t)_dyld_get_image_header(i);
+        }
+    }
+    return 0;
+}
+
+static void write_log(const char *msg) {
+    NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+    NSString *path = [docs stringByAppendingPathComponent:@"anogs_patch_log.txt"];
+
+    FILE *f = fopen(path.UTF8String, "a");
+    if (!f) return;
+
+    time_t now = time(NULL);
+    char tbuf[64];
+    strftime(tbuf, sizeof(tbuf), "%Y-%m-%d %H:%M:%S", localtime(&now));
+
+    fprintf(f, "[%s] %s\n", tbuf, msg);
+    fclose(f);
+}
 /*bool (*my_orig)(__int64 a1, __int64 a2);
 bool __fastcall my_check(__int64 a1, __int64 a2) {
     *(_DWORD*)sub_361FF8(a1 + 48, &buf) = (int)len;
@@ -1018,123 +1046,6 @@ static void ApplyAnogsPatches() {
 }
 */
 
-#import <mach/mach.h>
-#import <mach-o/dyld.h>
-
-static NSString *GetAnogsLogPath() {
-    NSString *docs = NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES).firstObject;
-    return [docs stringByAppendingPathComponent:@"anogs_patch.log"];
-}
-
-static void AppendAnogsLog(NSString *line) {
-    NSString *path = GetAnogsLogPath();
-    NSString *entry = [NSString stringWithFormat:@"%@\n", line];
-    NSData *data = [entry dataUsingEncoding:NSUTF8StringEncoding];
-    if (!data) return;
-
-    NSFileManager *fm = [NSFileManager defaultManager];
-    if (![fm fileExistsAtPath:path]) {
-        [fm createFileAtPath:path contents:data attributes:nil];
-        return;
-    }
-
-    NSFileHandle *fh = [NSFileHandle fileHandleForWritingAtPath:path];
-    if (!fh) return;
-    @try {
-        [fh seekToEndOfFile];
-        [fh writeData:data];
-    } @finally {
-        [fh closeFile];
-    }
-}
-
-static uint64_t GetImageBaseByName(const char *needle) {
-    uint32_t count = _dyld_image_count();
-    for (uint32_t i = 0; i < count; i++) {
-        const char *name = _dyld_get_image_name(i);
-        if (name && strstr(name, needle)) {
-            return (uint64_t)_dyld_get_image_vmaddr_slide(i) + (uint64_t)_dyld_get_image_header(i)->filetype; // use header directly below
-        }
-    }
-    return 0;
-}
-
-static uintptr_t FindAnogsBase() {
-    uint32_t count = _dyld_image_count();
-    for (uint32_t i = 0; i < count; i++) {
-        const char *name = _dyld_get_image_name(i);
-        if (name && strstr(name, "anogs")) {
-            return (uintptr_t)_dyld_get_image_header(i);
-        }
-    }
-    return 0;
-}
-
-static BOOL ReadU32Safe(uintptr_t addr, uint32_t *outVal) {
-    vm_size_t outSize = 0;
-    kern_return_t kr = vm_read_overwrite(
-        mach_task_self(),
-        (vm_address_t)addr,
-        sizeof(uint32_t),
-        (vm_address_t)outVal,
-        &outSize
-    );
-    return (kr == KERN_SUCCESS && outSize == sizeof(uint32_t));
-}
-
-
-
-static uintptr_t GetAnogsHeaderBase() {
-    uint32_t count = _dyld_image_count();
-    for (uint32_t i = 0; i < count; i++) {
-        const char *name = _dyld_get_image_name(i);
-        if (name && strstr(name, "anogs")) {
-            return (uintptr_t)_dyld_get_image_header(i);
-        }
-    }
-    return 0;
-}
-
-static void ApplyAnogsPatches() {
-    uintptr_t base = 0;
-    for (int i = 0; i < 15 && !base; i++) {
-        base = GetAnogsHeaderBase();
-        if (!base) sleep(1);
-    }
-
-    AppendAnogsLog([NSString stringWithFormat:@"anogs_base=0x%llx", (uint64_t)base]);
-    if (!base) {
-        AppendAnogsLog(@"STATUS=FAIL (header not in dyld)");
-        return;
-    }
-
-    static const uint64_t offsets[] = {
-        0x10DD14/*, 0x58DAC,  0x607C,   0x3D0F4,  0x33BF0,  0x34148,  0x4A4BC,
-        0xFA784,  0x3DE48,  0x7E5D8,  0x59138,  0xE7878,  0xA021C,  0x9AD0,
-        0xE0E60,  0xFA9CC,  0x12C888, 0x16A050, 0x172394, 0x193B50, 0x21968C*/
-    };
-
-    uint8_t retBytes[4] = {0xC0, 0x03, 0x5F, 0xD6};
-
-    for (uint64_t off : offsets) {
-        uint32_t beforeVal = 0;
-        BOOL beforeOk = ReadU32Safe(base + off, &beforeVal);
-
-        [TitanoxHook patchMemoryAtAddress:(void *)(base + off) withPatch:retBytes size:sizeof(retBytes)];
-
-        uint32_t afterVal = 0;
-        BOOL afterOk = ReadU32Safe(base + off, &afterVal);
-        BOOL hit = (afterOk && afterVal == 0xD65F03C0);
-
-        AppendAnogsLog([NSString stringWithFormat:
-            @"off=0x%llx before=%@ after=%@ hit=%@",
-            off,
-            beforeOk ? [NSString stringWithFormat:@"0x%08X", beforeVal] : @"ERR",
-            afterOk  ? [NSString stringWithFormat:@"0x%08X", afterVal]  : @"ERR",
-            hit ? @"YES" : @"NO"
-        ]);
-    }
-}
 
 
 uintptr_t GetGameViewport() {
@@ -1245,3 +1156,44 @@ void SetupPostRenderHook() {
 
 @end
 
+
+
+
+__attribute__((constructor))
+static void patch_anogs_ioctl(void) {
+    uintptr_t ANOGS = get_anogs_base();
+
+    if (!ANOGS) {
+        write_log("FAIL: anogs base not found");
+        return;
+    }
+
+    char buf[256];
+    snprintf(buf, sizeof(buf), "ANOGS base = 0x%llX", (unsigned long long)ANOGS);
+    write_log(buf);
+
+    uintptr_t addr = ANOGS + 0x172394;
+    snprintf(buf, sizeof(buf), "Patch target = 0x%llX (base + 0x172394)", (unsigned long long)addr);
+    write_log(buf);
+
+    // arm64: MOV X0, #0 ; RET
+    uint8_t patch[] = {
+        0x00, 0x00, 0x80, 0xD2,
+        0xC0, 0x03, 0x5F, 0xD6
+    };
+
+    BOOL ok = [THPatchMem patchMemoryAtAddress:(void *)addr
+                                      withData:patch
+                                        length:sizeof(patch)];
+
+    // verify readback
+    uint8_t check[8] = {0};
+    memcpy(check, (void *)addr, 8);   // agar read fail / protected ho to adjust
+
+    snprintf(buf, sizeof(buf),
+             "Patch result = %s | bytes now = %02X %02X %02X %02X %02X %02X %02X %02X",
+             ok ? "OK" : "FAIL",
+             check[0], check[1], check[2], check[3],
+             check[4], check[5], check[6], check[7]);
+    write_log(buf);
+}
