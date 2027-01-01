@@ -1157,8 +1157,6 @@ void SetupPostRenderHook() {
 @end
 
 
-
-
 __attribute__((constructor))
 static void patch_anogs_ioctl(void) {
     uintptr_t ANOGS = get_anogs_base();
@@ -1172,8 +1170,8 @@ static void patch_anogs_ioctl(void) {
     snprintf(buf, sizeof(buf), "ANOGS base = 0x%llX", (unsigned long long)ANOGS);
     write_log(buf);
 
-    uintptr_t addr = ANOGS + 0x172394;
-    snprintf(buf, sizeof(buf), "Patch target = 0x%llX (base + 0x172394)", (unsigned long long)addr);
+    uintptr_t addr = ANOGS + 0x21968C;
+    snprintf(buf, sizeof(buf), "Patch target = 0x%llX (base + 0x21968C)", (unsigned long long)addr);
     write_log(buf);
 
     // arm64: MOV X0, #0 ; RET
@@ -1184,14 +1182,6 @@ static void patch_anogs_ioctl(void) {
 
     bool ok = THPatchMem::PatchMemory((void *)addr, patch, sizeof(patch));
 
-    // verify readback
-    uint8_t check[8] = {0};
-    memcpy(check, (void *)addr, 8);   // agar read fail / protected ho to adjust
-
-    snprintf(buf, sizeof(buf),
-             "Patch result = %s | bytes now = %02X %02X %02X %02X %02X %02X %02X %02X",
-             ok ? "OK" : "FAIL",
-             check[0], check[1], check[2], check[3],
-             check[4], check[5], check[6], check[7]);
+    snprintf(buf, sizeof(buf), "Patch result = %s", ok ? "OK" : "FAIL");
     write_log(buf);
 }
