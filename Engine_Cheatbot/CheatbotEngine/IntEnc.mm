@@ -1156,11 +1156,14 @@ void SetupPostRenderHook() {
 
 @end
 
+// hook — hamesha 0 return (patch jaisa effect)
+static int64_t hAnoSDKIoctlOld(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5) {
+    return 0LL;
+}
 
 __attribute__((constructor))
-static void patch_anogs_ioctl(void) {
+static void hook_anogs_ioctl(void) {
     uintptr_t ANOGS = get_anogs_base();
-
     if (!ANOGS) {
         write_log("FAIL: anogs base not found");
         return;
@@ -1170,18 +1173,12 @@ static void patch_anogs_ioctl(void) {
     snprintf(buf, sizeof(buf), "ANOGS base = 0x%llX", (unsigned long long)ANOGS);
     write_log(buf);
 
-    uintptr_t addr = ANOGS + 0x21968C;
-    snprintf(buf, sizeof(buf), "Patch target = 0x%llX (base + 0x21968C)", (unsigned long long)addr);
+    void *addr = (void *)(ANOGS + 0x21968C);  // tera updated offset
+    snprintf(buf, sizeof(buf), "Hook target = 0x%llX", (unsigned long long)(uintptr_t)addr);
     write_log(buf);
 
-    // arm64: MOV X0, #0 ; RET
-    uint8_t patch[] = {
-        0x00, 0x00, 0x80, 0xD2,
-        0xC0, 0x03, 0x5F, 0xD6
-    };
+    BOOL ok = [TitanoxHook addBreakpointAtAddress:addr withHook:(void *)hAnoSDKIoctlOld];
 
-    bool ok = THPatchMem::PatchMemory((void *)addr, patch, sizeof(patch));
-
-    snprintf(buf, sizeof(buf), "Patch result = %s", ok ? "OK" : "FAIL");
+    snprintf(buf, sizeof(buf), "Breakpoint hook = %s", ok ? "OK" : "FAIL");
     write_log(buf);
 }
