@@ -1147,7 +1147,7 @@ void SetupPostRenderHook() {
 
 @end
 
-
+/*
 // RET replacement — turant return
 static void ret_stub(void) {
     return;
@@ -1184,4 +1184,76 @@ static void hook_anogs_rets(void) {
                  ok ? "OK" : "FAIL");
         write_log(buf);
     }
+}
+*/
+// alag-alag stubs taaki kaunsa offset hit hua pata chale
+static int hit0 = 0, hit1 = 0, hit2 = 0, hit3 = 0;
+
+static void ret_stub_0(void) {
+    if (hit0 < 8) {
+        char b[64];
+        snprintf(b, sizeof(b), "HIT offset 0xE0E60  count=%d", ++hit0);
+        write_log(b);
+    }
+}
+
+static void ret_stub_1(void) {
+    if (hit1 < 8) {
+        char b[64];
+        snprintf(b, sizeof(b), "HIT offset 0xFA9CC  count=%d", ++hit1);
+        write_log(b);
+    }
+}
+
+static void ret_stub_2(void) {
+    if (hit2 < 8) {
+        char b[64];
+        snprintf(b, sizeof(b), "HIT offset 0x12C888  count=%d", ++hit2);
+        write_log(b);
+    }
+}
+
+static void ret_stub_3(void) {
+    if (hit3 < 8) {
+        char b[64];
+        snprintf(b, sizeof(b), "HIT offset 0x16A050  count=%d", ++hit3);
+        write_log(b);
+    }
+}
+
+__attribute__((constructor))
+static void hook_anogs_rets(void) {
+    uintptr_t ANOGS = get_anogs_base();
+    if (!ANOGS) {
+        write_log("FAIL: anogs base not found");
+        return;
+    }
+
+    char buf[256];
+    snprintf(buf, sizeof(buf), "ANOGS base = 0x%llX", (unsigned long long)ANOGS);
+    write_log(buf);
+
+    struct {
+        uintptr_t off;
+        void *hook;
+        const char *name;
+    } items[] = {
+        { 0x59138,  (void *)ret_stub_0, "0x59138"  },
+        { 0x10DD14,  (void *)ret_stub_1, "0x10DD14"  },
+        { 0x172394, (void *)ret_stub_2, "0x172394" },
+        { 0x16A050, (void *)ret_stub_3, "0x16A050" },
+    };
+
+    for (int i = 0; i < 4; i++) {
+        void *addr = (void *)(ANOGS + items[i].off);
+        BOOL ok = [TitanoxHook addBreakpointAtAddress:addr withHook:items[i].hook];
+
+        snprintf(buf, sizeof(buf), "Install %s @ 0x%llX → %s",
+                 items[i].name,
+                 (unsigned long long)(uintptr_t)addr,
+                 ok ? "OK" : "FAIL");
+        write_log(buf);
+    }
+
+    write_log("Hooks installed. Play game, then check this file for HIT lines.");
 }
