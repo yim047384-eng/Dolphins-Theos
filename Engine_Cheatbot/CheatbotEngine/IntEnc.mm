@@ -832,13 +832,6 @@ void DrawMSG(void* Canvas) {
     g_screenWidth  = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEX);
     g_screenHeight = safe_read<int32_t>((uintptr_t)Canvas + off::CANVAS_SIZEY);
 
-  //  DrawTextSafe(Canvas, FString(" @1hac134"), 
-      //           FVector2D(g_screenWidth - 110.f, g_screenHeight - 45.f), 
-        //         FLinearColor(1.0f, 0.15f, 0.15f, 0.9f), 16);
-   // DrawTextSafe(Canvas, FString("OnyrixCheat IOS BGMI"),
-               //  {(float)g_screenWidth / 150 + g_screenWidth / 1.3f, (float)g_screenHeight - 40.0f},
-              //   FLinearColor(1,0,0,1), 20);
-    
     static const std::string kWatermarkUtf8 = "OnyrixCheat IOS BGMI";
     static FString kWatermark(kWatermarkUtf8.c_str());
     const float x = (g_screenWidth / 150.0f) + (g_screenWidth / 1.3f);
