@@ -1192,7 +1192,7 @@ static int hit0 = 0, hit1 = 0, hit2 = 0, hit3 = 0;
 static void ret_stub_0(void) {
     if (hit0 < 8) {
         char b[64];
-        snprintf(b, sizeof(b), "HIT offset 0xE0E60  count=%d", ++hit0);
+        snprintf(b, sizeof(b), "HIT offset 0x59138  count=%d", ++hit0);
         write_log(b);
     }
 }
@@ -1200,7 +1200,7 @@ static void ret_stub_0(void) {
 static void ret_stub_1(void) {
     if (hit1 < 8) {
         char b[64];
-        snprintf(b, sizeof(b), "HIT offset 0xFA9CC  count=%d", ++hit1);
+        snprintf(b, sizeof(b), "HIT offset 0x10DD14  count=%d", ++hit1);
         write_log(b);
     }
 }
@@ -1208,7 +1208,7 @@ static void ret_stub_1(void) {
 static void ret_stub_2(void) {
     if (hit2 < 8) {
         char b[64];
-        snprintf(b, sizeof(b), "HIT offset 0x12C888  count=%d", ++hit2);
+        snprintf(b, sizeof(b), "HIT offset 0x172394  count=%d", ++hit2);
         write_log(b);
     }
 }
