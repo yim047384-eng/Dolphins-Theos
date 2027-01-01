@@ -1182,9 +1182,7 @@ static void patch_anogs_ioctl(void) {
         0xC0, 0x03, 0x5F, 0xD6
     };
 
-    BOOL ok = [THPatchMem patchMemoryAtAddress:(void *)addr
-                                      withData:patch
-                                        length:sizeof(patch)];
+    bool ok = THPatchMem::PatchMemory((void *)addr, patch, sizeof(patch));
 
     // verify readback
     uint8_t check[8] = {0};
