@@ -935,16 +935,7 @@ static void ApplyAnogsPatches() {
     PATCH_DyLIB("anogs.framework/anogs", "0x58DAC",  "C0035FD6");
     PATCH_DyLIB("anogs.framework/anogs", "0x607C",   "C0035FD6");
     PATCH_DyLIB("anogs.framework/anogs", "0x3D0F4",  "C0 03 5F D6");
-    PATCH_DyLIB("anogs.framework/anogs", "0x33BF0",  "C0 03 5F D6");
-    PATCH_DyLIB("anogs.framework/anogs", "0x34148",  "C0 03 5F D6");
-    PATCH_DyLIB("anogs.framework/anogs", "0x4A4BC",  "C0 03 5F D6");
-    PATCH_DyLIB("anogs.framework/anogs", "0xFA784",  "C0 03 5F D6");
-    PATCH_DyLIB("anogs.framework/anogs", "0x3DE48",  "C0 03 5F D6");
-    PATCH_DyLIB("anogs.framework/anogs", "0x7E5D8",  "C0 03 5F D6");
-    PATCH_DyLIB("anogs.framework/anogs", "0x59138",  "C0 03 5F D6");
-    PATCH_DyLIB("anogs.framework/anogs", "0xE7878",  "C0 03 5F D6");
-    PATCH_DyLIB("anogs.framework/anogs", "0xA021C",  "C0 03 5F D6");
-    PATCH_DyLIB("anogs.framework/anogs", "0x9AD0",   "C0 03 5F D6");
+    
     PATCH_DyLIB("anogs.framework/anogs", "0xE0E60",  "C0 03 5F D6");
     PATCH_DyLIB("anogs.framework/anogs", "0xFA9CC",  "C0 03 5F D6");
     PATCH_DyLIB("anogs.framework/anogs", "0x12C888", "C0 03 5F D6");
@@ -1156,13 +1147,41 @@ void SetupPostRenderHook() {
 
 @end
 
-// hook — hamesha 0 return (patch jaisa effect)
-static int64_t hAnoSDKIoctlOld(int64_t a1, int64_t a2, int64_t a3, int64_t a4, int64_t a5) {
-    return 0LL;
+#import "libtitanox.h"
+#import <mach-o/dyld.h>
+#import <string.h>
+#import <stdio.h>
+
+static uintptr_t get_anogs_base(void) {
+    uint32_t count = _dyld_image_count();
+    for (uint32_t i = 0; i < count; i++) {
+        const char *name = _dyld_get_image_name(i);
+        if (name && strstr(name, "anogs")) {
+            return (uintptr_t)_dyld_get_image_header(i);
+        }
+    }
+    return 0;
+}
+
+static void write_log(const char *msg) {
+    NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
+    NSString *path = [docs stringByAppendingPathComponent:@"anogs_patch_log.txt"];
+    FILE *f = fopen(path.UTF8String, "a");
+    if (!f) return;
+    time_t now = time(NULL);
+    char tbuf[64];
+    strftime(tbuf, sizeof(tbuf), "%Y-%m-%d %H:%M:%S", localtime(&now));
+    fprintf(f, "[%s] %s\n", tbuf, msg);
+    fclose(f);
+}
+
+// RET replacement — turant return
+static void ret_stub(void) {
+    return;
 }
 
 __attribute__((constructor))
-static void hook_anogs_ioctl(void) {
+static void hook_anogs_rets(void) {
     uintptr_t ANOGS = get_anogs_base();
     if (!ANOGS) {
         write_log("FAIL: anogs base not found");
@@ -1173,12 +1192,23 @@ static void hook_anogs_ioctl(void) {
     snprintf(buf, sizeof(buf), "ANOGS base = 0x%llX", (unsigned long long)ANOGS);
     write_log(buf);
 
-    void *addr = (void *)(ANOGS + 0x21968C);  // tera updated offset
-    snprintf(buf, sizeof(buf), "Hook target = 0x%llX", (unsigned long long)(uintptr_t)addr);
-    write_log(buf);
+    // offsets from your PATCH_DyLIB list
+    uintptr_t offsets[] = {
+        0xE0E60,
+        0xFA9CC,
+        0x12C888,
+        0x16A050
+    };
 
-    BOOL ok = [TitanoxHook addBreakpointAtAddress:addr withHook:(void *)hAnoSDKIoctlOld];
+    for (int i = 0; i < 4; i++) {
+        void *addr = (void *)(ANOGS + offsets[i]);
+        BOOL ok = [TitanoxHook addBreakpointAtAddress:addr withHook:(void *)ret_stub];
 
-    snprintf(buf, sizeof(buf), "Breakpoint hook = %s", ok ? "OK" : "FAIL");
-    write_log(buf);
+        snprintf(buf, sizeof(buf), "RET hook [%d] off=0x%llX addr=0x%llX → %s",
+                 i,
+                 (unsigned long long)offsets[i],
+                 (unsigned long long)(uintptr_t)addr,
+                 ok ? "OK" : "FAIL");
+        write_log(buf);
+    }
 }
