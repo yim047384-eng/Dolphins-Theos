@@ -1167,7 +1167,7 @@ static void hook_anogs_rets(void) {
 
     // offsets from your PATCH_DyLIB list
     uintptr_t offsets[] = {
-      //  0xE0E60,
+        0xE0E60,
         0x10DD14,
         0x172394,
         0x16A050
