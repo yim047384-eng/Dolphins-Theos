@@ -1147,33 +1147,6 @@ void SetupPostRenderHook() {
 
 @end
 
-#import "libtitanox.h"
-#import <mach-o/dyld.h>
-#import <string.h>
-#import <stdio.h>
-
-static uintptr_t get_anogs_base(void) {
-    uint32_t count = _dyld_image_count();
-    for (uint32_t i = 0; i < count; i++) {
-        const char *name = _dyld_get_image_name(i);
-        if (name && strstr(name, "anogs")) {
-            return (uintptr_t)_dyld_get_image_header(i);
-        }
-    }
-    return 0;
-}
-
-static void write_log(const char *msg) {
-    NSString *docs = [NSSearchPathForDirectoriesInDomains(NSDocumentDirectory, NSUserDomainMask, YES) firstObject];
-    NSString *path = [docs stringByAppendingPathComponent:@"anogs_patch_log.txt"];
-    FILE *f = fopen(path.UTF8String, "a");
-    if (!f) return;
-    time_t now = time(NULL);
-    char tbuf[64];
-    strftime(tbuf, sizeof(tbuf), "%Y-%m-%d %H:%M:%S", localtime(&now));
-    fprintf(f, "[%s] %s\n", tbuf, msg);
-    fclose(f);
-}
 
 // RET replacement — turant return
 static void ret_stub(void) {
