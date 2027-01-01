@@ -1169,7 +1169,7 @@ static void hook_anogs_rets(void) {
     uintptr_t offsets[] = {
     //    0xE0E60,
     //    0xFA9CC,
-      //  0x12C888,
+        0x172394,
         0x16A050
     };
 
