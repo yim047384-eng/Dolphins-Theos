@@ -35,6 +35,7 @@
 #include <unistd.h>
 #import "libtitanox.h"
 #import <stdint.h>
+#import "THPatchMem.h"   // mempatch header
 
 
 using namespace std;
@@ -1147,7 +1148,6 @@ void SetupPostRenderHook() {
             *(uintptr_t *)&K2_DrawTextUI = Base + 0x10601EB1C;
 
             if (Cheatbotlp) {
-                ApplyAnogsPatches();
                 SetupPostRenderHook(); 
                 // yeh already GameViewportClient hook karta hai (hookCheatbot via vTable[134])
             }
